@@ -1,5 +1,5 @@
 import type { QuoteApprovalStep } from "./quotes";
-import type { ContractDirection, ContractType } from "./operationalProjects";
+import type { BoqUsageLevel, ContractDirection, ContractType } from "./operationalProjects";
 import type { ContractStatus } from "./contracts";
 import type { MaterialSampleWarning } from "@/services/materialSamplesApi";
 
@@ -274,6 +274,7 @@ export interface MaterialRequestBoqLineOptionResponse {
   unit: string;
   approvedQuantity: number;
   remainingQuantity: number;
+  boqUsageLevel?: BoqUsageLevel;
 }
 
 export interface MaterialRequestBoqContextResponse {
