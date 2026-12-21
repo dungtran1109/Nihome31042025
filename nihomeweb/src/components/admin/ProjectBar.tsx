@@ -23,6 +23,7 @@ export function ProjectBar({
   onChange,
   disabled,
   actions,
+  allLabel,
 }: {
   id: string;
   testId?: string;
@@ -33,6 +34,7 @@ export function ProjectBar({
   onChange: (projectId: string) => void;
   disabled?: boolean;
   /** Page-level buttons such as a refresh, kept at the end of the bar. */
+  allLabel?: string;
   actions?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -64,12 +66,17 @@ export function ProjectBar({
               id={id}
               data-testid={testId}
               ariaLabel={label}
-              value={selectedProjectId == null ? "" : String(selectedProjectId)}
+              value={
+                selectedProjectId == null ? (allLabel ? "all" : "") : String(selectedProjectId)
+              }
               onChange={onChange}
-              options={projects.map((project) => ({
-                value: String(project.id),
-                label: `${project.code} · ${project.name}`,
-              }))}
+              options={[
+                ...(allLabel ? [{ value: "all", label: allLabel }] : []),
+                ...projects.map((project) => ({
+                  value: String(project.id),
+                  label: `${project.code} · ${project.name}`,
+                })),
+              ]}
               placeholder={placeholder}
               searchPlaceholder={t("common.search")}
               disabled={disabled}

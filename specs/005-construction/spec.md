@@ -45,6 +45,20 @@ Chuẩn bị thi công của Phòng CM, tiến độ và S-Curve, điều kiện
 
 Các sơ đồ dưới đây vẽ luồng đã giao, lấy từ User Story 1 đến 6, User Story 10, FR-003 đến FR-017 và FR-051 đến FR-058. Khi hành vi đổi, sửa sơ đồ cùng PR.
 
+### Tổng quan CM (Implemented)
+
+Khi chưa chọn dự án, mỗi thẻ CM hiển thị một trang hồ sơ thuộc các dự án được phép xem. Máy chủ lọc theo quyền và từ khóa trước khi đếm và chia trang. Kế hoạch chưa công bố chỉ hiện cho người có quyền quản lý hoặc PM của dự án. Đổi thẻ, từ khóa hoặc số dòng đưa danh sách về trang đầu.
+
+```mermaid
+flowchart TD
+  A[Mở phân hệ CM] --> B{Đã chọn dự án?}
+  B -->|Chưa| C[Lọc theo quyền và tìm kiếm]
+  C --> D[Đếm và phân trang]
+  D -->|Mở dự án| E[Hồ sơ dự án]
+  B -->|Rồi| E
+  E -->|Tất cả dự án| C
+```
+
 ### Hai giai đoạn: chuẩn bị rồi thi công
 
 ```mermaid

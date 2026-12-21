@@ -1,0 +1,58 @@
+[
+  {
+    "key": "cmOverview.all",
+    "category": "construction",
+    "vi": "Tất cả dự án",
+    "en": "All projects",
+    "zh": "全部项目",
+    "ja": "すべてのプロジェクト"
+  },
+  {
+    "key": "cmOverview.record",
+    "category": "construction",
+    "vi": "Nội dung",
+    "en": "Record",
+    "zh": "记录",
+    "ja": "内容"
+  },
+  {
+    "key": "cmOverview.empty",
+    "category": "construction",
+    "vi": "Chưa có dữ liệu trong các dự án bạn được xem.",
+    "en": "No records in your accessible projects.",
+    "zh": "可查看的项目中暂无记录。",
+    "ja": "閲覧可能なプロジェクトにデータがありません。"
+  },
+  {
+    "key": "cmOverview.none",
+    "category": "construction",
+    "vi": "Không tìm thấy kết quả phù hợp.",
+    "en": "No matching records.",
+    "zh": "没有匹配的记录。",
+    "ja": "該当するデータがありません。"
+  },
+  {
+    "key": "cmOverview.open",
+    "category": "construction",
+    "vi": "Mở dự án",
+    "en": "Open project",
+    "zh": "打开项目",
+    "ja": "プロジェクトを開く"
+  },
+  {
+    "key": "cmOverview.hint",
+    "category": "construction",
+    "vi": "Xem hồ sơ của các dự án bạn có quyền truy cập. Chọn dự án để xử lý hồ sơ.",
+    "en": "Browse records across accessible projects. Select a project to work on its records.",
+    "zh": "查看有权访问的项目记录。选择项目以处理记录。",
+    "ja": "閲覧可能なプロジェクトの記録を表示します。操作するにはプロジェクトを選択してください。"
+  },
+  {
+    "key": "cmOverview.size",
+    "category": "construction",
+    "vi": "Số dòng mỗi trang",
+    "en": "Rows per page",
+    "zh": "每页行数",
+    "ja": "表示件数"
+  }
+]

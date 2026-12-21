@@ -23,6 +23,7 @@ interface ConstructionWorkspaceShellProps {
   description: string;
   children: (scope: ConstructionProjectScope) => ReactNode;
   testId: string;
+  overview?: ReactNode;
   touchFriendly?: boolean;
 }
 
@@ -53,6 +54,7 @@ export function ConstructionWorkspaceShell({
   children,
   testId,
   touchFriendly,
+  overview,
 }: ConstructionWorkspaceShellProps) {
   const uiError = useUiError();
   const { t } = useI18n();
@@ -65,7 +67,10 @@ export function ConstructionWorkspaceShell({
   const [scope, setScope] = useState<ConstructionProjectScope | null>(null);
   const [scopeError, setScopeError] = useState<string | null>(null);
 
-  const selectedProjectId = selectAccessibleProjectId(requestedProjectId, projects);
+  const showAll = overview != null && !(requestedProjectId > 0);
+  const selectedProjectId = showAll
+    ? null
+    : selectAccessibleProjectId(requestedProjectId, projects);
   const delegatedOnly = projects.find((project) => project.id === selectedProjectId)?.delegated;
 
   useEffect(() => {
@@ -84,7 +89,7 @@ export function ConstructionWorkspaceShell({
         if (!active) return;
         setProjects(items);
         const next = selectAccessibleProjectId(requestedProjectId, items);
-        if (next != null && next !== requestedProjectId) {
+        if (!showAll && next != null && next !== requestedProjectId) {
           setSearchParams(
             (current) => {
               const params = new URLSearchParams(current);
@@ -104,7 +109,7 @@ export function ConstructionWorkspaceShell({
     return () => {
       active = false;
     };
-  }, [reloadKey, requestedProjectId, setSearchParams, t, uiError]);
+  }, [showAll, reloadKey, requestedProjectId, setSearchParams, t, uiError]);
 
   useEffect(() => {
     if (selectedProjectId == null) {
@@ -144,17 +149,25 @@ export function ConstructionWorkspaceShell({
   return (
     <AdminLayout>
       <div className={cn("space-y-5", touchFriendly && "construction-touch")} data-testid={testId}>
-        <PageHeader title={title} description={description} />
+        <PageHeader title={title} description={showAll ? t("cmOverview.hint") : description} />
         <ProjectBar
           id={`${testId}-project`}
           testId={`${testId}-project`}
           label={t("construction.common.operationalProject")}
           placeholder={t("construction.common.selectProject")}
+          allLabel={overview != null ? t("cmOverview.all") : undefined}
           projects={projects}
           selectedProjectId={selectedProjectId}
           onChange={(value) =>
             setSearchParams((current) => {
               const next = new URLSearchParams(current);
+              if (overview != null) {
+                const clean = new URLSearchParams();
+                if (value !== "all") clean.set("projectId", value);
+                const tab = current.get("tab");
+                if (tab) clean.set("tab", tab);
+                return clean;
+              }
               next.set("projectId", value);
               next.delete("designProjectId");
               // These filters point at records under the project being
@@ -173,7 +186,10 @@ export function ConstructionWorkspaceShell({
           <PageError message={error} onRetry={() => setReloadKey((value) => value + 1)} />
         ) : projects.length === 0 ? (
           <PageEmpty message={t("construction.common.noProjects")} />
-        ) : selectedProjectId == null || (!scope && !scopeError) ? (
+        ) : showAll ? (
+          overview
+        ) : selectedProjectId == null ||
+          ((!scope || scope.projectId !== selectedProjectId) && !scopeError) ? (
           <PageLoading />
         ) : scopeError ? (
           <PageError message={scopeError} onRetry={() => setReloadKey((value) => value + 1)} />

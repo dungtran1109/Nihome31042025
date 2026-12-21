@@ -9,6 +9,7 @@ import { ADMIN_PERMS } from "@/lib/adminPermissions";
 import { useI18n } from "@/lib/i18n";
 import { AcceptanceRecordsPanel } from "./AcceptanceRecordsPage";
 import { AsBuiltDocumentsPanel } from "./AsBuiltDocumentsPage";
+import { CmOverview } from "./CmOverview";
 import { CmContractsPanel } from "./CmContractsPanel";
 import { CmPreparationSection } from "./CmPreparationSection";
 import { CmScheduleWorkspace } from "./CmScheduleWorkspace";
@@ -57,6 +58,7 @@ export function CmAreaPage({ area }: { area: CmArea }) {
     <ConstructionWorkspaceShell
       title={t(AREA_LABEL[area])}
       description={t(siteOnly ? "cmAreas.scheduleGuideSite" : AREA_GUIDE[area])}
+      overview={<CmOverview area={area} tabs={areaTabs(area, has, t)} />}
       testId={`cm-${area}-page`}
     >
       {(scope) => <CmAreaContent area={area} scope={scope} />}

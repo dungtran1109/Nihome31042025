@@ -277,6 +277,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IConstructionTaskService, ConstructionTaskService>();
         services.AddScoped<ISiteDiaryService, SiteDiaryService>();
         services.AddScoped<IPunchItemService, PunchItemService>();
+        services.AddScoped<ICmOverviewService, CmOverviewService>();
         services.AddScoped<IHseViolationService, HseViolationService>();
         services.AddScoped<IConstructionOperationsService, ConstructionOperationsService>();
         services.AddScoped<IQaQcAcceptanceService, QaQcAcceptanceService>();
