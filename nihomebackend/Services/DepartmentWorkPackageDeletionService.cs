@@ -235,7 +235,8 @@ public sealed partial class DepartmentWorkPackageService
         if (root is null || root.Status != WorkTaskStatus.Disabled || root.DisabledRootTaskId != taskId ||
             !root.DisabledAt.HasValue || root.DisabledAt.Value > cutoff) return false;
         var descendants = GetTaskDescendants(taskId, tasks);
-        if (descendants.Any(item => item.Status != WorkTaskStatus.Disabled || item.DisabledRootTaskId != taskId))
+        if (descendants.Any(item => item.Status != WorkTaskStatus.Disabled || item.DisabledRootTaskId != taskId ||
+                !item.DisabledAt.HasValue || item.DisabledAt.Value > cutoff))
             return false;
         var deletedTasks = new[] { root }.Concat(descendants).ToList();
         var deletedIds = deletedTasks.Select(item => item.Id).ToHashSet();

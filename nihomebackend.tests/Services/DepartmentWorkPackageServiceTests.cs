@@ -1081,6 +1081,49 @@ public sealed class DepartmentWorkPackageServiceTests : IDisposable
         Assert.Equal(WorkTaskStatus.Cancelled, restoredChild.Status);
         Assert.Null(restoredChild.DisabledAt);
         Assert.Null(restoredChild.DisabledRootTaskId);
+
+        var restoredParent = await _db.DepartmentWorkTasks.SingleAsync(task => task.Id == parent.Id);
+        await Assert.ThrowsAsync<DepartmentWorkPackageOperationException>(() =>
+            _service.RestoreTaskAsync(package.Id, parent.Id, CrmConcurrency.Encode(restoredParent.RowVersion), _warehouseStaff.Id));
+        Assert.Equal(2, await _db.DepartmentWorkPackageHistory.CountAsync(item =>
+            item.WorkPackageId == package.Id && item.Action == "Restored"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PurgeExpiredTask_KeepsTreeUntilEveryChildHasExpired(bool missingDate)
+    {
+        var package = await _service.CreateAsync(ProjectRequest(), _pm.Id);
+        var parent = await _service.AddTaskAsync(package.Id,
+            TaskRequest(_warehouseStaff.Id, _procurementLead.Id, "SUP-12"), _procurementLead.Id);
+        var child = await _service.AddTaskAsync(package.Id, new UpsertDepartmentWorkTaskRequest
+        {
+            ParentTaskId = parent.Id,
+            WbsCode = "SUP-12.1",
+            Title = "Kiểm tra vật tư đầu vào",
+            AssigneeUserId = _warehouseStaff.Id,
+            ApproverUserId = _procurementLead.Id,
+            PlannedStart = DateTime.UtcNow.Date,
+            PlannedEnd = DateTime.UtcNow.Date.AddDays(5),
+        }, _procurementLead.Id);
+        Assert.True(await _service.DisableTaskAsync(package.Id, parent.Id, parent.RowVersion, _warehouseStaff.Id));
+        var now = DateTime.UtcNow;
+        var root = await _db.DepartmentWorkTasks.SingleAsync(item => item.Id == parent.Id);
+        var leaf = await _db.DepartmentWorkTasks.SingleAsync(item => item.Id == child.Id);
+        root.DisabledAt = now.AddDays(-31);
+        leaf.DisabledAt = missingDate ? null : now.AddDays(-30).AddSeconds(1);
+        await _db.SaveChangesAsync();
+
+        Assert.Equal(0, await _service.PurgeExpiredDisabledTasksAsync(now));
+        Assert.Equal(2, await _db.DepartmentWorkTasks.CountAsync(item => item.DisabledRootTaskId == parent.Id));
+        Assert.False(await _db.DepartmentWorkPackageHistory.AnyAsync(item =>
+            item.WorkPackageId == package.Id && item.Action == "PermanentlyDeletedAfterRetention"));
+
+        leaf.DisabledAt = now.AddDays(-30);
+        await _db.SaveChangesAsync();
+        Assert.Equal(1, await _service.PurgeExpiredDisabledTasksAsync(now));
+        Assert.False(await _db.DepartmentWorkTasks.AnyAsync(item => item.Id == parent.Id || item.Id == child.Id));
     }
 
     [Fact]

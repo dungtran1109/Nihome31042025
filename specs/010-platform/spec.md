@@ -334,6 +334,9 @@ Khách truy cập xem website, nộp hồ sơ tuyển dụng, gửi liên hệ. 
 Nguồn: `Gop_y_lap_trinh_v2` giai đoạn 1 trong `docs/Nicon/MoMs/2026-11-19/`.
 
 - **Target**: Đăng nhập bằng tài khoản Google Workspace công ty và xác thực 2 lớp cho Admin và Ban giám đốc (N-04). Tắt tự đăng ký đã giao (commit `1b50f277`); code chưa có đăng nhập Google và 2 lớp.
+- **Partial**: Với cây công việc phòng ban ở trạng thái `Disabled`, tác vụ dọn dẹp chỉ xóa cả cây khi gốc và từng việc con cùng thuộc lần vô hiệu hóa đó và đều đã đủ 30 ngày. Nếu thiếu ngày vô hiệu hóa của việc con, hệ thống giữ cả cây. Khôi phục lần hai không ghi thêm lịch sử.
+- **Target**: Cài đặt chung cho hồ sơ xóa mềm mặc định là 30 ngày. Mỗi hồ sơ lưu số ngày tại thời điểm xóa. Khi quản trị viên đổi thành 10 ngày, hồ sơ đã xóa vẫn giữ 30 ngày, hồ sơ xóa sau đó giữ 10 ngày.
+- **Open decision**: Chủ sản phẩm cần chốt loại hồ sơ (kể cả bản đã duyệt), quyền xóa mềm, khôi phục và xóa hẳn, cách xử lý khi hết hạn, tác động của VO và thanh toán tới tổng tiền, cách tính nhật ký cho BB-04. Nhật ký hệ thống cần quyết định riêng. Chưa mở rộng cơ chế tự xóa của công việc sang hồ sơ khác.
 - **Target**: Nhật ký hoạt động lưu không thời hạn, không vai trò nào xóa được, ghi đúng người thực hiện (N-02). Code còn xoá một dòng, xoá theo ngày hoặc thao tác (`DELETE /api/audit-logs`, quyền `system.audit:manage`) và tự xoá theo `AuditLogRetentionMinutes` (mặc định 30 ngày).
 - **Target**: Danh mục 35 biểu mẫu có mã, phiên bản, ngày hiệu lực, xuất PDF hoặc Word có mã biểu mẫu và mã PJ ở chân trang (M-14, M-15).
 - **Target**: Người dùng nghiệp vụ không thấy menu website; dashboard điều hành tách khỏi số liệu website (N-13).
