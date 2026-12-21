@@ -183,6 +183,7 @@ public sealed class MaterialRequestBoqLineOptionResponse
     public string Unit { get; set; } = string.Empty;
     public decimal ApprovedQuantity { get; set; }
     public decimal RemainingQuantity { get; set; }
+    public BoqUsageLevel BoqUsageLevel { get; set; }
 }
 
 public sealed class MaterialRequestLineResponse

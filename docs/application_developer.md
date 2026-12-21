@@ -2480,9 +2480,12 @@ claim được. UI: `/admin/vendors`, `/admin/vendors/:id`; CSV lấy mọi tran
 `requiredFrom`, `requiredTo`, `sortBy`, `sortDirection`, `page`, `pageSize` (≤100);
 khoảng ngày ngược bị từ chối. Mỗi dòng có khối lượng yêu cầu, đã nhận ròng (phiếu
 nhập posted và hoàn), khối lượng BOQ duyệt và còn lại (tính theo các trạng thái đã
-cam kết Approved, PartiallyFulfilled, Fulfilled). `currentApprovedBoq` chỉ trả số
-revision, định danh vật tư, đơn vị, khối lượng duyệt và còn lại, không có đơn giá hay
-tổng, để người chỉ có quyền MR chọn đúng hạng mục mà không cần `proc.boq.view`. Chi
+cam kết Approved, PartiallyFulfilled, Fulfilled). `currentApprovedBoq.lines[].boqUsageLevel`
+trả Normal, Yellow, Orange hoặc Red theo FR-019. Mức dùng cộng thêm MR Submitted
+và đề xuất vật tư BCH PendingCmReview cùng mã vật tư trong dự án qua các phiên bản.
+Bộ lọc danh sách MR không thay đổi mức dùng. `remainingQuantity` vẫn chỉ trừ phần
+đã duyệt. Người có quyền MR chọn được hạng mục mà không cần `proc.boq.view`.
+Phản hồi không thêm đơn giá hay tổng tiền. Chi
 tiết `/{id}` trả dấu thời gian/người theo vòng đời, bằng chứng hạn mức và ngữ cảnh
 Customer/Project/Contract tối thiểu (không có giá trị hợp đồng).
 

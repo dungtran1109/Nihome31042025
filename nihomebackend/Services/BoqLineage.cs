@@ -49,6 +49,37 @@ public static class BoqLineage
         return map;
     }
 
+    // NICON answer 9: usage = approved + pending MRs on the line. Pending means material requests
+    // submitted to procurement and BCH material requests waiting for CM; drafts don't count.
+    public static async Task<Dictionary<int, (decimal Approved, decimal Used)>> UsageAsync(
+        AppDbContext db, List<int> lineIds, CancellationToken ct)
+    {
+        // M-10: requests raised on an earlier BOQ revision still count for the same item.
+        if (lineIds.Count == 0) return [];
+        var lineage = await SameItemLinesAsync(db, lineIds, ct);
+        var sameItemIds = lineage.Keys.ToList();
+        var procurement = await db.MaterialRequestLines.AsNoTracking()
+            .Where(x => sameItemIds.Contains(x.ProjectBoqLineId) &&
+                (x.MaterialRequest.Status == MaterialRequestStatus.Submitted ||
+                 x.MaterialRequest.Status == MaterialRequestStatus.Approved ||
+                 x.MaterialRequest.Status == MaterialRequestStatus.PartiallyFulfilled ||
+                 x.MaterialRequest.Status == MaterialRequestStatus.Fulfilled))
+            .GroupBy(x => new { x.ProjectBoqLineId, x.MaterialRequest.Status })
+            .Select(group => new { group.Key.ProjectBoqLineId, group.Key.Status, Quantity = group.Sum(x => x.RequestedQuantity) })
+            .ToListAsync(ct);
+        var site = await db.ConstructionResourceRequests.AsNoTracking()
+            .Where(x => x.Type == ConstructionResourceType.Material && x.ProjectBoqLineId.HasValue &&
+                sameItemIds.Contains(x.ProjectBoqLineId.Value) && x.Status == ConstructionReviewStatus.PendingCmReview)
+            .GroupBy(x => x.ProjectBoqLineId!.Value)
+            .Select(group => new { ProjectBoqLineId = group.Key, Quantity = group.Sum(x => x.Quantity) })
+            .ToListAsync(ct);
+        var approved = Fold(procurement.Where(x => x.Status != MaterialRequestStatus.Submitted)
+            .Select(x => (x.ProjectBoqLineId, x.Quantity)), lineage);
+        var used = Fold(procurement.Select(x => (x.ProjectBoqLineId, x.Quantity))
+            .Concat(site.Select(x => (x.ProjectBoqLineId, x.Quantity))), lineage);
+        return used.ToDictionary(x => x.Key, x => (approved.GetValueOrDefault(x.Key), x.Value));
+    }
+
     /// <summary>Sums quantities recorded per line into the requested line of the same item.</summary>
     public static Dictionary<int, decimal> Fold(IEnumerable<(int LineId, decimal Quantity)> rows, Dictionary<int, int> map)
     {

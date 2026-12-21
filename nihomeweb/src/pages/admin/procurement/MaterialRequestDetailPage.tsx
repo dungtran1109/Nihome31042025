@@ -54,7 +54,7 @@ import {
 } from "@/lib/displaySettings";
 import { randomId } from "@/lib/randomId";
 import { InfoTip } from "@/components/ui/info-tip";
-import { statusClass } from "./components/procurementValues";
+import { materialBoqLabel, statusClass } from "./components/procurementValues";
 
 type UserOption = PersonIdentity & { userId: number; userName: string };
 type RequestLineDraft = MaterialRequestUpsertRequest["lines"][number] & { draftId: string };
@@ -952,14 +952,13 @@ const RequestEditForm = ({
                 )
               }
             >
-              <SelectTrigger>
+              <SelectTrigger className="h-auto min-h-9 text-left [&>span]:line-clamp-none [&>span]:break-words">
                 <SelectValue placeholder={t("procurement.lookup.boqLinePlaceholder")} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-w-[calc(100vw-2rem)] break-words">
                 {boqLines.map((option) => (
                   <SelectItem value={String(option.id)} key={option.id}>
-                    {option.itemCode} · {option.description} ·{" "}
-                    {t("procurement.request.remaining", { quantity: option.remainingQuantity })}
+                    {materialBoqLabel(option, t)}
                   </SelectItem>
                 ))}
               </SelectContent>

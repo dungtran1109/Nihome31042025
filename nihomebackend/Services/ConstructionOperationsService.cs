@@ -136,11 +136,11 @@ public sealed class ConstructionOperationsService(AppDbContext db, IProcurementS
         var lineIds = open.Select(x => x.ProjectBoqLineId!.Value).Distinct().ToList();
         var approved = await db.ProjectBoqLines.AsNoTracking().Where(x => lineIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.ApprovedQuantity, ct);
-        var committed = await CommittedBoqQuantitiesAsync(lineIds, ct);
+        var committed = await BoqLineage.UsageAsync(db, lineIds, ct);
         var levels = open.ToDictionary(x => x.Id, x => BoqLimitRules.Classify(
             approved.GetValueOrDefault(x.ProjectBoqLineId!.Value),
             // A pending request is already in the committed total; only a draft adds its own quantity.
-            committed.GetValueOrDefault(x.ProjectBoqLineId!.Value) +
+            committed.GetValueOrDefault(x.ProjectBoqLineId!.Value).Used +
             (x.Status == ConstructionReviewStatus.Draft ? x.Quantity : 0m)));
         // FR-041: every material request with a BOQ line shows the warning, whatever its status.
         var warnings = await SampleWarningsAsync(projectId, items.Where(x => x.Type == ConstructionResourceType.Material).ToList(), ct);
@@ -168,31 +168,6 @@ public sealed class ConstructionOperationsService(AppDbContext db, IProcurementS
             .ToDictionary(x => x.Id, x => (IReadOnlyList<MaterialSampleWarning>)found[x.Key]);
     }
 
-    // NICON answer 9: usage = approved + pending MRs on the line. Pending means material requests
-    // submitted to procurement and BCH material requests waiting for CM; drafts don't count.
-    private async Task<Dictionary<int, decimal>> CommittedBoqQuantitiesAsync(List<int> lineIds, CancellationToken ct)
-    {
-        // M-10: requests raised on an earlier BOQ revision still count for the same item.
-        var lineage = await BoqLineage.SameItemLinesAsync(db, lineIds, ct);
-        var sameItemIds = lineage.Keys.ToList();
-        var procurement = await db.MaterialRequestLines.AsNoTracking()
-            .Where(x => sameItemIds.Contains(x.ProjectBoqLineId) &&
-                (x.MaterialRequest.Status == MaterialRequestStatus.Submitted ||
-                 x.MaterialRequest.Status == MaterialRequestStatus.Approved ||
-                 x.MaterialRequest.Status == MaterialRequestStatus.PartiallyFulfilled ||
-                 x.MaterialRequest.Status == MaterialRequestStatus.Fulfilled))
-            .GroupBy(x => x.ProjectBoqLineId)
-            .Select(group => new { ProjectBoqLineId = group.Key, Quantity = group.Sum(x => x.RequestedQuantity) })
-            .ToListAsync(ct);
-        var site = await db.ConstructionResourceRequests.AsNoTracking()
-            .Where(x => x.Type == ConstructionResourceType.Material && x.ProjectBoqLineId.HasValue &&
-                sameItemIds.Contains(x.ProjectBoqLineId.Value) && x.Status == ConstructionReviewStatus.PendingCmReview)
-            .GroupBy(x => x.ProjectBoqLineId!.Value)
-            .Select(group => new { ProjectBoqLineId = group.Key, Quantity = group.Sum(x => x.Quantity) })
-            .ToListAsync(ct);
-        return BoqLineage.Fold(procurement.Concat(site).Select(x => (x.ProjectBoqLineId, x.Quantity)), lineage);
-    }
-
     private async Task EnsureWithinBoqLimitAsync(ConstructionResourceType type, int? boqLineId, decimal quantity, string unit, CancellationToken ct)
     {
         if (type != ConstructionResourceType.Material || boqLineId is not int lineId) return;
@@ -201,7 +176,7 @@ public sealed class ConstructionOperationsService(AppDbContext db, IProcurementS
         if (!string.Equals(unit.Trim(), line.Unit.Trim(), StringComparison.Ordinal))
             throw new ConstructionOperationException("construction.resource.boqUnitMismatch");
         var approved = line.ApprovedQuantity;
-        var committed = (await CommittedBoqQuantitiesAsync([lineId], ct)).GetValueOrDefault(lineId);
+        var committed = (await BoqLineage.UsageAsync(db, [lineId], ct)).GetValueOrDefault(lineId).Used;
         if (committed + quantity > approved)
             throw new ConstructionOperationException(
                 $"Số lượng yêu cầu vượt hạn mức BOQ còn lại ({Math.Max(approved - committed, 0m):#,##0.######}). Phần vượt bị chặn cho tới khi có phát sinh (VO) được duyệt cập nhật BOQ.");
@@ -227,10 +202,10 @@ public sealed class ConstructionOperationsService(AppDbContext db, IProcurementS
                 .Select(x => new { x.Id, x.ItemCode, x.Description, x.Unit, x.ApprovedQuantity })
                 .ToListAsync(ct);
             var lineIds = lines.Select(x => x.Id).ToList();
-            var committed = await CommittedBoqQuantitiesAsync(lineIds, ct);
+            var committed = await BoqLineage.UsageAsync(db, lineIds, ct);
             boqLines.AddRange(lines.Select(x => new ConstructionResourceBoqLineReferenceResponse(
                 x.Id, x.ItemCode, x.Description, x.Unit, x.ApprovedQuantity,
-                Math.Max(x.ApprovedQuantity - committed.GetValueOrDefault(x.Id), 0m))));
+                Math.Max(x.ApprovedQuantity - committed.GetValueOrDefault(x.Id).Used, 0m))));
         }
 
         var projectManagerId = await db.OperationalProjects.AsNoTracking()

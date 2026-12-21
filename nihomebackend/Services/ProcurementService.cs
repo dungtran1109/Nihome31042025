@@ -258,7 +258,7 @@ public sealed class ProcurementService(
         if (revision is null) return null;
 
         var lineIds = revision.Lines.Select(line => line.Id).ToList();
-        var committed = await ApprovedCommitmentsAsync(lineIds, null, ct);
+        var usage = await BoqLineage.UsageAsync(db, lineIds, ct);
 
         return new MaterialRequestBoqContextResponse
         {
@@ -271,7 +271,8 @@ public sealed class ProcurementService(
                 Description = line.Description,
                 Unit = line.Unit,
                 ApprovedQuantity = line.ApprovedQuantity,
-                RemainingQuantity = Math.Max(line.ApprovedQuantity - committed.GetValueOrDefault(line.Id), 0m),
+                RemainingQuantity = Math.Max(line.ApprovedQuantity - usage.GetValueOrDefault(line.Id).Approved, 0m),
+                BoqUsageLevel = BoqLimitRules.Classify(line.ApprovedQuantity, usage.GetValueOrDefault(line.Id).Used),
             }).ToList(),
         };
     }
