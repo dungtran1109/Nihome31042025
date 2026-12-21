@@ -52,6 +52,40 @@ public sealed class BoqQuantityProgressMathTests
         var result = BoqQuantityProgressMath.Calculate([new("A", 100m, 1m)], Done(("A", 250m)));
 
         Assert.Equal(100m, result.Percent);
+        Assert.Equal(1, result.OverLimitLineCount);
+    }
+
+    [Fact]
+    public void NoEvidence_DiffersFromAnExplicitZero()
+    {
+        BoqQuantityLine[] lines = [new("A", 100m, 1m, "m3")];
+        Assert.Null(BoqQuantityProgressMath.Calculate(lines, []).Percent);
+        var mismatch = BoqQuantityProgressMath.Calculate(lines, [new("A", 1000m, "kg")]);
+        Assert.Null(mismatch.Percent);
+        Assert.Equal(["A"], mismatch.UnmatchedCodes);
+        Assert.Equal(0, mismatch.OverLimitLineCount);
+        Assert.Equal(0m, BoqQuantityProgressMath.Calculate(lines, [new("A", 0m, "m3")]).Percent);
+    }
+
+    [Fact]
+    public void RevisionChanges_RecomputeOverageFromNetQuantityWithoutChangingOtherWeights()
+    {
+        var done = Done(("A", 60m), ("A", 50m), ("A", -10m));
+        var current = BoqQuantityProgressMath.Calculate([new("A", 100m, 1m), new("B", 100m, 1m)], done);
+        var revised = BoqQuantityProgressMath.Calculate([new("A", 80m, 1m), new("B", 120m, 1m)], done);
+        Assert.Equal(50m, current.Percent);
+        Assert.Equal(0, current.OverLimitLineCount);
+        Assert.Equal(40m, revised.Percent);
+        Assert.Equal(1, revised.OverLimitLineCount);
+    }
+
+    [Fact]
+    public void OnlyAnUnpricedLineMatches_NoWeightedPercentageIsKnown()
+    {
+        var result = BoqQuantityProgressMath.Calculate(
+            [new("A", 100m, 5m), new("B", 100m, 0m)], Done(("B", 101m)));
+        Assert.Null(result.Percent);
+        Assert.Equal(1, result.OverLimitLineCount);
     }
 
     [Fact]

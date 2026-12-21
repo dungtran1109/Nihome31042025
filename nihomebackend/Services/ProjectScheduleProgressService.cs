@@ -263,9 +263,14 @@ public sealed class ProjectScheduleProgressService(
 
         var result = BoqQuantityProgressMath.Calculate(lines,
             certified.Select(row => new BoqQuantityDone(row.ItemCode, row.Quantity, row.Unit)).ToList());
-        return result.Percent is null
-            ? new() { State = "NoApprovedBoq" }
-            : new() { State = "Ready", Percent = result.Percent, UnmatchedCodeCount = result.UnmatchedCodes.Count };
+        return new()
+        {
+            State = result.Percent.HasValue ? "Ready"
+                : lines.Any(line => line.ApprovedQuantity > 0m) ? "NoMatchedQs" : "NoUsableBoq",
+            Percent = result.Percent,
+            UnmatchedCodeCount = result.UnmatchedCodes.Count,
+            OverLimitLineCount = result.OverLimitLineCount,
+        };
     }
 
     private async Task<ProjectScheduleContractComparisonResponse> ContractAsync(

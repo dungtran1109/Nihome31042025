@@ -149,7 +149,12 @@ export function ScheduleProgressSummary({
           <li>{key("uncounted", { count: count(progress.uncountedWorkCount) })}</li>
         )}
         {quantity.state === "NoApprovedBoq" && <li>{key("quantity.noApprovedBoq")}</li>}
-        {quantity.state === "Ready" && quantity.unmatchedCodeCount > 0 && (
+        {quantity.state === "NoUsableBoq" && <li>{key("quantity.noUsableBoq")}</li>}
+        {quantity.state === "NoMatchedQs" && <li>{key("quantity.noMatchedQs")}</li>}
+        {quantity.state !== "Hidden" && quantity.overLimitLineCount > 0 && (
+          <li>{key("quantity.overLimit", { count: count(quantity.overLimitLineCount) })}</li>
+        )}
+        {quantity.state !== "Hidden" && quantity.unmatchedCodeCount > 0 && (
           <li className="text-warning-strong">
             {key("quantity.unmatched", { count: count(quantity.unmatchedCodeCount) })}
           </li>

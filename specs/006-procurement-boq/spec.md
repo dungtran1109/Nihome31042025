@@ -635,7 +635,7 @@ Bên phát triển (tài khoản dungtran1109) gửi file mẫu `BMA_mau_hang_mu
 
 Nguồn: PRD v2 và `Gop_y_lap_trinh_v2` trong `docs/Nicon/MoMs/2026-11-19/`, họp 31/10/2026. Đây là yêu cầu của khách, không phải hành vi đã giao.
 
-- **Target** (#643, họp 12/12/2026): Tiến độ thi công tính theo % khối lượng đã làm trên BOQ hợp đồng (ví dụ 500 trên 1,000 m³ bê tông là 50%). Mẫu BMA đã có cột Dự trù và Mã công tác (User Story 12); còn chờ quyết định ai ghi khối lượng đã làm.
+- **Target** (#643, họp 12/12/2026): Tiến độ thi công tính theo % khối lượng đã làm trên BOQ hợp đồng (ví dụ 500 trên 1,000 m³ bê tông là 50%). Mẫu BMA đã có cột Dự trù và Mã công tác (User Story 12). Theo FR-068 của 001-projects, bảng tiến độ hiện dùng khối lượng QS đã nghiệm thu, phân biệt thiếu dữ liệu với 0% và cho biết số dòng vượt BOQ. Khối lượng BCH thực hiện riêng và đối chiếu ba phiên bản vẫn chờ quyết định.
 - **Target** (#643, họp 12/12/2026): Dashboard dự án so khối lượng, chi phí và tiến độ với BOQ hợp đồng. Chờ mẫu BOQ và dự chi từ NICON.
 - **Target** (#643, họp 12/12/2026): Đọc BOQ theo mẫu của chủ đầu tư khác với mẫu BMA. Mẫu BMA đã có (User Story 12); các mẫu khác chờ file thực tế.
 - **Target**: Hỏi giá ít nhất 3 nhà cung cấp trong danh sách được duyệt (M-11, QT-09). Phần đếm báo giá, loại lý do và tài liệu khi dưới 3 đã giao (FR-008). Danh sách nhà cung cấp được duyệt chưa có.

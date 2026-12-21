@@ -168,6 +168,30 @@
     "ja": "承認済みの契約 BOQ がまだないため、数量の割合を計算できません。"
   },
   {
+    "key": "projectScheduleProgress.quantity.noUsableBoq",
+    "category": "operationalProjects",
+    "vi": "BOQ đã duyệt chưa có dòng nào có khối lượng dương.",
+    "en": "The approved BOQ has no line with a positive quantity.",
+    "zh": "已批准的 BOQ 中没有工程量为正的行。",
+    "ja": "承認済み BOQ に数量が正の明細がありません。"
+  },
+  {
+    "key": "projectScheduleProgress.quantity.noMatchedQs",
+    "category": "operationalProjects",
+    "vi": "Chưa có dòng QS đã duyệt khớp với dòng BOQ có trọng số để tính tiến độ.",
+    "en": "No approved QS entry matches a BOQ line with weight in the calculation.",
+    "zh": "暂无已批准的 QS 记录与有权重的 BOQ 明细匹配。",
+    "ja": "計算対象の BOQ 明細と一致する承認済み QS 明細がありません。"
+  },
+  {
+    "key": "projectScheduleProgress.quantity.overLimit",
+    "category": "operationalProjects",
+    "vi": "{{count}} dòng có khối lượng nghiệm thu vượt BOQ. Tiến độ mỗi dòng chỉ tính đến 100%.",
+    "en": "Accepted quantities exceed the BOQ on {{count}} lines. Progress per line is capped at 100%.",
+    "zh": "有 {{count}} 行验收量超过 BOQ。每行进度最高按 100% 计算。",
+    "ja": "{{count}} 件の明細で検収数量が BOQ を超えています。各明細の進捗率は 100% が上限です。"
+  },
+  {
     "key": "projectScheduleProgress.quantity.unmatched",
     "category": "operationalProjects",
     "vi": "{{count}} mã hạng mục trong QS không khớp mã hoặc đơn vị tính của BOQ hợp đồng nên không được tính.",

@@ -4,7 +4,8 @@ public sealed record BoqQuantityLine(string ItemCode, decimal ApprovedQuantity, 
 
 public sealed record BoqQuantityDone(string ItemCode, decimal Quantity, string Unit = "");
 
-public sealed record BoqQuantityProgress(decimal? Percent, IReadOnlyList<string> UnmatchedCodes);
+public sealed record BoqQuantityProgress(
+    decimal? Percent, IReadOnlyList<string> UnmatchedCodes, int OverLimitLineCount = 0);
 
 /// <summary>Share of the approved BOQ that certified owner QS batches have covered (issue #644, FR-068).</summary>
 public static class BoqQuantityProgressMath
@@ -24,10 +25,22 @@ public static class BoqQuantityProgressMath
 
         var weights = usable.Select(line => line.ApprovedQuantity * line.BudgetUnitPrice).ToList();
         if (weights.Sum() <= 0) weights = usable.Select(_ => 1m).ToList();
-        var ratios = usable.Select(line =>
-            Math.Clamp(doneByItem.GetValueOrDefault(Key(line.ItemCode, line.Unit)) / line.ApprovedQuantity, 0m, 1m)).ToList();
-        var percent = ratios.Select((ratio, index) => ratio * weights[index]).Sum() / weights.Sum() * 100m;
-        return new(percent, unmatched);
+        var hasWeightedEvidence = false;
+        var overLimit = 0;
+        var weightedSum = 0m;
+        for (var index = 0; index < usable.Count; index++)
+        {
+            var line = usable[index];
+            if (!doneByItem.TryGetValue(Key(line.ItemCode, line.Unit), out var quantity)) continue;
+
+            // A matched zero is evidence. A missing QS row cannot establish 0% on its own.
+            if (weights[index] > 0m) hasWeightedEvidence = true;
+            if (quantity > line.ApprovedQuantity) overLimit++;
+            weightedSum += Math.Clamp(quantity / line.ApprovedQuantity, 0m, 1m) * weights[index];
+        }
+
+        // Unmatched BOQ lines stay in the denominator once any weighted line has evidence.
+        return new(hasWeightedEvidence ? weightedSum / weights.Sum() * 100m : null, unmatched, overLimit);
     }
 
     private static string Key(string itemCode, string unit) =>

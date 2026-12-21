@@ -616,9 +616,10 @@ export interface ProjectScheduleProgressResponse {
   delayPercent?: number | null;
   status: ProjectScheduleProgressStatus;
   quantity: {
-    state: "Hidden" | "NoApprovedBoq" | "Ready";
+    state: "Hidden" | "NoApprovedBoq" | "NoUsableBoq" | "NoMatchedQs" | "Ready";
     percent?: number | null;
     unmatchedCodeCount: number;
+    overLimitLineCount: number;
   };
   contract: {
     projectEndDate?: string | null;
