@@ -45,7 +45,13 @@ public static class BoqLimitNotices
 
             var audience = await ReadAudienceAsync(db, permissions, projectId, ct);
             var dueIds = due.Select(x => (int?)x.Line.Id).ToList();
-            // shortcut: check then insert without a lock; two submits crossing a level together may both send.
+            // Submissions have already committed. Serialize only the notice check and writes for this project.
+            await using var transaction = db.Database.IsSqlServer() && db.Database.CurrentTransaction is null
+                ? await db.Database.BeginTransactionAsync(ct)
+                : null;
+            if (db.Database.IsSqlServer())
+                await ProcurementService.AcquireTransactionLockAsync(db, $"procurement:boq-notices:{projectId}",
+                    "Timed out waiting for BOQ notifications.", ct);
             var sent = await db.Notifications.AsNoTracking()
                 .Where(x => x.RefEntityType == EntityTypes.ProjectBoqLine && dueIds.Contains(x.RefEntityId))
                 .Select(x => new { x.RefEntityId, x.UserId, x.TemplateCode })
@@ -67,6 +73,7 @@ public static class BoqLimitNotices
                 await NotifyAsync(permissions, notifications, projectId, audience.ProjectCode, line, used, template!,
                     recipients, forecasters, ct);
             }
+            if (transaction is not null) await transaction.CommitAsync(ct);
         }
         catch (Exception exception)
         {
@@ -93,7 +100,7 @@ public static class BoqLimitNotices
             foreach (var userId in audience.SiteTeam.Union(audience.Escalation).Union(audience.Forecasters)
                          .Union(await permissions.ActiveHoldersAsync(db, CmReviewPermission, ct)))
                 if (await access.CanViewOperationalProjectAsync(userId, projectId, ct)) recipients.Add(userId);
-            // shortcut: check then insert, as for the levels above; two sends for one request in the same instant may both go.
+            // shortcut: concurrent Red sends for the same waiting request can still race.
             var sent = await db.Notifications.AsNoTracking()
                 .Where(x => x.TemplateCode == RedTemplate && x.RefEntityType == refEntityType && x.RefEntityId == refEntityId)
                 .Select(x => x.UserId)

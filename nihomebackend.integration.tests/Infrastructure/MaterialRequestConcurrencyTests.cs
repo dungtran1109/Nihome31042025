@@ -33,7 +33,7 @@ public sealed class MaterialRequestConcurrencyTests
         {
             await db.Database.EnsureCreatedAsync();
             var (drafts, commander, pm) = await SeedDraftsAsync(db, quantity);
-            var gate = new ConcurrentSubmissions();
+            var gate = new ConcurrentSubmissions(accepted == 2);
             await using var factory = new NihomeWebApplicationFactory();
             await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
@@ -71,6 +71,16 @@ public sealed class MaterialRequestConcurrencyTests
             var saved = await db.MaterialRequests.AsNoTracking().ToListAsync();
             saved.Count(x => x.Status == MaterialRequestStatus.PendingSiteCheck).Should().Be(accepted);
             saved.Count(x => x.Status == MaterialRequestStatus.Draft).Should().Be(2 - accepted);
+
+            if (accepted == 2)
+            {
+                var lineId = drafts[0].Lines.Single().ProjectBoqLineId;
+                var recipients = await db.Notifications.AsNoTracking()
+                    .Where(x => x.RefEntityType == "ProjectBoqLine" && x.RefEntityId == lineId &&
+                        x.TemplateCode == BoqLimitNotices.OrangeTemplate)
+                    .Select(x => x.UserId).ToListAsync();
+                recipients.Should().BeEquivalentTo([commander, pm, drafts[0].AssignedProcurementUserId]);
+            }
 
             var winner = drafts[Array.IndexOf(results, HttpStatusCode.OK)];
             (await Submit(winner)).Should().Be(HttpStatusCode.OK);
@@ -157,7 +167,7 @@ public sealed class MaterialRequestConcurrencyTests
             SiteRequesterUserId = buyer,
             ResponsibleSiteUserId = commander,
             AssignedProcurementUserId = buyer,
-            RequiredAt = DateTime.UtcNow.AddDays(5),
+            RequiredAt = DateTime.UtcNow.AddDays(14),
             Lines = [new MaterialRequestLine { ProjectBoqLine = line, RequestedQuantity = quantity }]
         }).ToList();
         db.MaterialRequests.AddRange(drafts);
@@ -166,8 +176,20 @@ public sealed class MaterialRequestConcurrencyTests
     }
 
     // Start both reservations before either request can read the available quantity.
-    private sealed class ConcurrentSubmissions : DbTransactionInterceptor
+    private sealed class ConcurrentSubmissions(bool bothFit) : DbTransactionInterceptor
     {
+        private readonly TaskCompletionSource _bothCommitted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _committed;
+
+        // Let both submissions see the full BOQ before either checks for existing notices.
+        public override async Task TransactionCommittedAsync(DbTransaction transaction,
+            TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (!bothFit || !BothStarted) return;
+            if (Interlocked.Increment(ref _committed) == 2) _bothCommitted.TrySetResult();
+            await _bothCommitted.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+        }
+
         private readonly TaskCompletionSource _bothStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _started;
         public bool BothStarted => _bothStarted.Task.IsCompletedSuccessfully;
