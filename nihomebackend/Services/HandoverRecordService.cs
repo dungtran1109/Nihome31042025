@@ -18,8 +18,10 @@ public class HandoverRecordService(
     IProjectAccessService access,
     IBusinessDocumentStorageService? documentStorage = null,
     IProjectDocumentStagingService? projectDocuments = null,
-    IGoogleDriveSettingsStore? driveSettings = null) : IHandoverRecordService
+    IGoogleDriveSettingsStore? driveSettings = null,
+    TimeProvider? clock = null) : IHandoverRecordService
 {
+    private readonly TimeProvider time = clock ?? TimeProvider.System;
     private const int MaxPageSize = 200;
     public const string ResponsibleChangeForbiddenCode = "HANDOVER_RESPONSIBLE_CHANGE_FORBIDDEN";
 
@@ -248,7 +250,7 @@ public class HandoverRecordService(
                 "Ghi lý do chủ đầu tư trả lại hồ sơ (ít nhất 3 ký tự).", ReturnReasonRequiredCode);
         if (next == HandoverStatus.ReadyForHandover)
             await EnsureReadyAsync(entity, ct);
-        ApplyTransition(entity, next, callerUserId, request.Note);
+        await ApplyTransitionAsync(entity, next, callerUserId, request.Note, ct);
         await SaveWithConcurrencyAsync(ct);
         return await GetAsync(id, callerUserId, true, ct);
     }
@@ -271,7 +273,7 @@ public class HandoverRecordService(
         await EnsureReadyAsync(entity, ct);
         if (DeserializeStrings(entity.Signatories).Count == 0)
             throw new HandoverRecordOperationException("Cần ít nhất một bên ký trước khi hoàn tất bàn giao.");
-        ApplyTransition(entity, HandoverStatus.HandedOver, callerUserId, request.Note);
+        await ApplyTransitionAsync(entity, HandoverStatus.HandedOver, callerUserId, request.Note, ct);
         await SaveWithConcurrencyAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return await GetAsync(id, callerUserId, true, ct);
@@ -587,24 +589,28 @@ public class HandoverRecordService(
             throw new HandoverRecordOperationException($"Không thể chuyển trạng thái từ '{from}' sang '{to}'.");
     }
 
-    private static void ApplyTransition(
-        HandoverRecord entity, HandoverStatus next, int userId, string? note)
+    private async Task ApplyTransitionAsync(
+        HandoverRecord entity, HandoverStatus next, int userId, string? note, CancellationToken ct)
     {
+        var now = time.GetUtcNow().UtcDateTime;
+        var actualDate = next == HandoverStatus.HandedOver
+            ? await DisplaySettings.DateAtAsync(db, now, ct)
+            : (DateOnly?)null;
         var previous = entity.Status;
         entity.Status = next;
         entity.ResolutionNote = TrimOrNull(note);
-        entity.UpdatedAt = DateTime.UtcNow;
+        entity.UpdatedAt = now;
         entity.UpdatedByUserId = userId;
         if (next == HandoverStatus.ReadyForHandover)
         {
-            entity.SubmittedAt = DateTime.UtcNow;
+            entity.SubmittedAt = now;
             entity.SubmittedByUserId = userId;
         }
         if (next == HandoverStatus.HandedOver)
         {
-            entity.HandedOverAt = DateTime.UtcNow;
+            entity.HandedOverAt = now;
             entity.HandedOverByUserId = userId;
-            entity.ActualHandoverDate = DateOnly.FromDateTime(DateTime.UtcNow);
+            entity.ActualHandoverDate = actualDate;
         }
         if (next == HandoverStatus.Reopened)
         {

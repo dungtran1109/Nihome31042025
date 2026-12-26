@@ -502,7 +502,7 @@ public class ConstructionTaskServiceTests : IDisposable
     [Fact]
     public async Task ListAsync_flags_overdue_and_reports_status_counts()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = await DisplaySettings.TodayAsync(_db, default);
         // Overdue: planned end 10 days ago, still in progress.
         await _sut.CreateAsync(new CreateConstructionTaskRequest
         {
@@ -550,7 +550,7 @@ public class ConstructionTaskServiceTests : IDisposable
     [Fact]
     public async Task ListAsync_counts_every_view_under_the_active_filters()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = await DisplaySettings.TodayAsync(_db, default);
         foreach (var (name, endsInDays) in new[] { ("Slab late", -5), ("Slab next", 5), ("Column late", -5) })
             await _sut.CreateAsync(new CreateConstructionTaskRequest
             {
@@ -720,7 +720,7 @@ public class ConstructionTaskServiceTests : IDisposable
     public async Task UpdateProgressAsync_completion_never_auto_ends_before_actual_start()
     {
         var task = await _sut.CreateAsync(Req(), _userId);
-        var businessDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
+        var businessDate = (await DisplaySettings.TodayAsync(_db, default)).AddDays(1);
 
         var updated = await _sut.UpdateProgressAsync(task.Id, new UpdateConstructionTaskProgressRequest
         {

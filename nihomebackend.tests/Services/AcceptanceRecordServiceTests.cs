@@ -552,8 +552,9 @@ public class AcceptanceRecordServiceTests : IDisposable
     [Fact]
     public async Task ListAsync_flags_overdue_and_returns_status_counts()
     {
-        var yesterday = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
+        var today = await DisplaySettings.TodayAsync(_db, default);
+        var yesterday = today.AddDays(-1);
+        var tomorrow = today.AddDays(1);
 
         await _sut.CreateAsync(Req("Overdue", yesterday), _userId);
         var open = await _sut.CreateAsync(Req("Open", tomorrow), _userId);
@@ -571,8 +572,9 @@ public class AcceptanceRecordServiceTests : IDisposable
     [Fact]
     public async Task ListAsync_counts_every_view_under_the_active_filters()
     {
-        var yesterday = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
+        var today = await DisplaySettings.TodayAsync(_db, default);
+        var yesterday = today.AddDays(-1);
+        var tomorrow = today.AddDays(1);
         await _sut.CreateAsync(Req("Slab draft", yesterday), _userId);
         var sent = await _sut.CreateAsync(Req("Slab sent", tomorrow), _userId);
         await _sut.TransitionAsync(sent.Id, new TransitionAcceptanceStatusRequest { Status = "Submitted" }, _userId);
