@@ -54,8 +54,12 @@ public static class DisplaySettings
     public static TimeZoneInfo VietnamTimeZone { get; } = CreateVietnamTimeZone();
 
     /// <summary>Today's date in the configured display time zone, so due dates match what users see.</summary>
-    public static async Task<DateOnly> TodayAsync(AppDbContext db, CancellationToken ct) =>
-        DateOnly.FromDateTime(TodayIn(await ZoneAsync(db, ct)));
+    public static Task<DateOnly> TodayAsync(AppDbContext db, CancellationToken ct) =>
+        DateAtAsync(db, DateTime.UtcNow, ct);
+
+    /// <summary>Business date at the given UTC instant in the configured time zone.</summary>
+    public static async Task<DateOnly> DateAtAsync(AppDbContext db, DateTime utc, CancellationToken ct) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, await ZoneAsync(db, ct)));
 
     /// <summary>The configured display time zone, for turning stored UTC instants into business dates.</summary>
     public static async Task<TimeZoneInfo> ZoneAsync(AppDbContext db, CancellationToken ct)

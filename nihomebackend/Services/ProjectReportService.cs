@@ -110,7 +110,7 @@ public sealed class ProjectReportService(
             ? new HashSet<int> { query.ProjectId.Value }
             : accessibleIds.ToHashSet();
         var generatedAtUtc = DateTime.UtcNow;
-        var asOfDate = DateOnly.FromDateTime(generatedAtUtc);
+        var asOfDate = await DisplaySettings.DateAtAsync(db, generatedAtUtc, ct);
 
         var projects = await db.OperationalProjects.AsNoTracking()
             .Where(project => scopedIds.Contains(project.Id))

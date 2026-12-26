@@ -17,6 +17,7 @@ public class HandoverRecordServiceTests : IDisposable
     private readonly Mock<IProjectDocumentStagingService> _projectDocuments = new();
     private readonly Mock<IProjectAccessService> _access = new();
     private readonly HandoverRecordService _sut;
+    private readonly Mock<TimeProvider> _clock = new();
     private readonly int _userId;
     private readonly int _projectId;
     private readonly int _operationalProjectId;
@@ -24,6 +25,7 @@ public class HandoverRecordServiceTests : IDisposable
     public HandoverRecordServiceTests()
     {
         _db = DbContextFactory.Create();
+        _clock.Setup(clock => clock.GetUtcNow()).Returns(() => DateTimeOffset.UtcNow);
         SeedCategories();
         var categoryService = new AsBuiltDocumentCategoryService(
             _db,
@@ -34,7 +36,8 @@ public class HandoverRecordServiceTests : IDisposable
             categoryService,
             _access.Object,
             _documentStorage.Object,
-            _projectDocuments.Object);
+            _projectDocuments.Object,
+            clock: _clock.Object);
         // Every test person can see the Project unless a test says otherwise.
         _access.Setup(access => access.GetConstructionAssigneeIdsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>(),
                 ConstructionProjectKey.HandoverViewAll))
@@ -572,6 +575,32 @@ public class HandoverRecordServiceTests : IDisposable
         (await _db.HandoverRecords.SingleAsync(record => record.Id == created.Id)).Status = HandoverStatus.HandedOver;
         await _db.SaveChangesAsync();
         Assert.True((await _sut.GetAsync(created.Id, _userId, true))!.Readiness.IsReady);
+    }
+
+    [Theory]
+    [InlineData("Asia/Ho_Chi_Minh", 16, 59, 59, 26)]
+    [InlineData("Asia/Ho_Chi_Minh", 17, 0, 0, 27)]
+    [InlineData("Asia/Ho_Chi_Minh", 17, 9, 0, 27)]
+    [InlineData("UTC", 17, 9, 0, 26)]
+    public async Task Complete_records_the_business_date_at_the_completion_instant(
+        string zone, int hour, int minute, int second, int expectedDay)
+    {
+        _db.SiteSettings.Add(new SiteSettings { DisplayTimeZoneId = zone });
+        await _db.SaveChangesAsync();
+        var instant = new DateTimeOffset(2026, 12, 26, hour, minute, second, TimeSpan.Zero);
+        _clock.Setup(clock => clock.GetUtcNow()).Returns(instant);
+        SeedReadyUpstream();
+        var created = await _sut.CreateAsync(Request(complete: true), _userId, false);
+        await _sut.TransitionAsync(created.Id,
+            new TransitionHandoverStatusRequest { Status = "ReadyForHandover" }, _userId, false);
+
+        var completed = await _sut.CompleteAsync(created.Id,
+            new TransitionHandoverStatusRequest { Note = "Signed" }, _userId, false);
+
+        Assert.Equal(instant.UtcDateTime, completed!.HandedOverAt);
+        Assert.Equal(new DateOnly(2026, 12, expectedDay), completed.ActualHandoverDate);
+        var stored = await _db.HandoverRecords.SingleAsync(record => record.Id == created.Id);
+        Assert.Equal(completed.ActualHandoverDate, stored.ActualHandoverDate);
     }
 
     [Fact]

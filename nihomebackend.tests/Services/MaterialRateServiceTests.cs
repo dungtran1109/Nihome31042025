@@ -629,6 +629,26 @@ public class MaterialRateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetEffectiveAsync_defaults_to_the_configured_business_date()
+    {
+        var now = DateTime.UtcNow;
+        // Pick a zone where the date differs from UTC, away from local midnight.
+        var zoneId = now.Hour < 11 ? "Etc/GMT+12" : "Pacific/Kiritimati";
+        _db.SiteSettings.Add(new SiteSettings { DisplayTimeZoneId = zoneId });
+        await _db.SaveChangesAsync();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, DisplaySettings.ResolveTimeZone(zoneId)));
+        var (catalog, revision) = await CreateDraftAsync(today, today);
+        await ImportValidAsync(catalog.Id, revision.Id, "A");
+        await _sut.ApproveAsync(catalog.Id, revision.Id, null, 1);
+
+        var effective = await _sut.GetEffectiveAsync(catalog.Id, null);
+        var yesterday = await _sut.GetEffectiveAsync(catalog.Id, today.AddDays(-1));
+
+        Assert.Equal(revision.Id, effective!.Id);
+        Assert.Null(yesterday);
+    }
+
+    [Fact]
     public async Task RejectAsync_RequiresVietnameseReasonAndDoesNotChangeState()
     {
         var (catalog, revision) = await CreateDraftAsync(new DateOnly(2026, 1, 1));

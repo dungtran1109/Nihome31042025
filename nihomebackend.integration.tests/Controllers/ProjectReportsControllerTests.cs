@@ -3,6 +3,7 @@ using System.Text.Json;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using NihomeBackend.Models;
+using NihomeBackend.Services;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
@@ -362,8 +363,8 @@ public sealed class ProjectReportsControllerTests : IntegrationTestBase
     {
         return await WithDbAsync(async db =>
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var now = DateTime.UtcNow;
+            var today = await DisplaySettings.DateAtAsync(db, now, default);
             var customerId = await db.Customers.Select(item => item.Id).FirstOrDefaultAsync();
             if (customerId == 0)
             {
@@ -588,8 +589,9 @@ public sealed class ProjectReportsControllerTests : IntegrationTestBase
                 Reason = "Approved scope change",
                 ValueDelta = 200m,
                 Status = ContractAppendixStatus.Approved,
-                DecidedAt = now,
-                UpdatedAt = now,
+                // The report filters these timestamps by their UTC calendar date.
+                DecidedAt = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                UpdatedAt = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
             });
             await db.SaveChangesAsync();
             return new ReportFixture(accessible.Id, inaccessible.Id, today);

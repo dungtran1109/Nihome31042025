@@ -46,7 +46,7 @@ public interface IMaterialRateService
     Task<MaterialRateRevisionResponse?> ApproveAsync(int catalogId, int revisionId, string? note, int userId, CancellationToken ct = default);
     Task<MaterialRateRevisionResponse?> RejectAsync(int catalogId, int revisionId, string? note, int userId, CancellationToken ct = default);
     Task<MaterialRateRevisionResponse?> RetireAsync(int catalogId, int revisionId, string? note, int userId, CancellationToken ct = default);
-    Task<MaterialRateRevisionResponse?> GetEffectiveAsync(int catalogId, DateOnly effectiveDate, CancellationToken ct = default);
+    Task<MaterialRateRevisionResponse?> GetEffectiveAsync(int catalogId, DateOnly? effectiveDate, CancellationToken ct = default);
 }
 
 public sealed partial class MaterialRateService(
@@ -670,15 +670,16 @@ public sealed partial class MaterialRateService(
 
     public async Task<MaterialRateRevisionResponse?> GetEffectiveAsync(
         int catalogId,
-        DateOnly effectiveDate,
+        DateOnly? effectiveDate,
         CancellationToken ct = default)
     {
+        var onDate = effectiveDate ?? await DisplaySettings.TodayAsync(db, ct);
         var revision = await RevisionQuery()
             .Where(item => item.CatalogId == catalogId &&
                 item.Catalog.IsActive &&
                 item.Status == MaterialRateRevisionStatus.Approved &&
-                item.EffectiveFrom <= effectiveDate &&
-                (item.EffectiveTo == null || item.EffectiveTo >= effectiveDate))
+                item.EffectiveFrom <= onDate &&
+                (item.EffectiveTo == null || item.EffectiveTo >= onDate))
             .OrderByDescending(item => item.EffectiveFrom)
             .FirstOrDefaultAsync(ct);
         return revision is null ? null : MapRevision(revision);
