@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using NihomeBackend.Constants;
 using NihomeBackend.Data;
 using NihomeBackend.Models;
@@ -46,12 +47,7 @@ public static class BoqLimitNotices
             var audience = await ReadAudienceAsync(db, permissions, projectId, ct);
             var dueIds = due.Select(x => (int?)x.Line.Id).ToList();
             // Submissions have already committed. Serialize only the notice check and writes for this project.
-            await using var transaction = db.Database.IsSqlServer() && db.Database.CurrentTransaction is null
-                ? await db.Database.BeginTransactionAsync(ct)
-                : null;
-            if (db.Database.IsSqlServer())
-                await ProcurementService.AcquireTransactionLockAsync(db, $"procurement:boq-notices:{projectId}",
-                    "Timed out waiting for BOQ notifications.", ct);
+            await using var transaction = await LockNoticesAsync(db, $"procurement:boq-notices:{projectId}", ct);
             var sent = await db.Notifications.AsNoTracking()
                 .Where(x => x.RefEntityType == EntityTypes.ProjectBoqLine && dueIds.Contains(x.RefEntityId))
                 .Select(x => new { x.RefEntityId, x.UserId, x.TemplateCode })
@@ -100,7 +96,8 @@ public static class BoqLimitNotices
             foreach (var userId in audience.SiteTeam.Union(audience.Escalation).Union(audience.Forecasters)
                          .Union(await permissions.ActiveHoldersAsync(db, CmReviewPermission, ct)))
                 if (await access.CanViewOperationalProjectAsync(userId, projectId, ct)) recipients.Add(userId);
-            // shortcut: concurrent Red sends for the same waiting request can still race.
+            // A retry can see the waiting request before the first notification has been saved.
+            await using var transaction = await LockNoticesAsync(db, $"procurement:boq-red:{refEntityType}:{refEntityId}", ct);
             var sent = await db.Notifications.AsNoTracking()
                 .Where(x => x.TemplateCode == RedTemplate && x.RefEntityType == refEntityType && x.RefEntityId == refEntityId)
                 .Select(x => x.UserId)
@@ -149,6 +146,7 @@ public static class BoqLimitNotices
                     logger?.LogWarning(exception, "BOQ excess notice failed for request {RequestCode}.", requestCode);
                 }
             }
+            if (transaction is not null) await transaction.CommitAsync(ct);
             return told;
         }
         catch (Exception exception)
@@ -186,6 +184,22 @@ public static class BoqLimitNotices
             {
                 logger?.LogWarning(exception, "BOQ released notice failed for request {RequestCode}.", request.Code);
             }
+        }
+    }
+
+    private static async Task<IDbContextTransaction?> LockNoticesAsync(AppDbContext db, string resource, CancellationToken ct)
+    {
+        if (!db.Database.IsSqlServer()) return null;
+        var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        try
+        {
+            await ProcurementService.AcquireTransactionLockAsync(db, resource, "Timed out waiting for BOQ notifications.", ct);
+            return transaction;
+        }
+        catch
+        {
+            if (transaction is not null) await transaction.DisposeAsync();
+            throw;
         }
     }
 
