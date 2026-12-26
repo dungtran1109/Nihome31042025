@@ -2210,7 +2210,7 @@ public sealed partial class ProcurementService(
                 "Dự án đang xử lý yêu cầu vật tư khác. Vui lòng tải lại và thử lại.", ct)
             : Task.CompletedTask;
 
-    private static async Task AcquireTransactionLockAsync(AppDbContext db, string resource, string busyMessage, CancellationToken ct)
+    internal static async Task AcquireTransactionLockAsync(AppDbContext db, string resource, string busyMessage, CancellationToken ct)
     {
         var result = new SqlParameter("@lockResult", SqlDbType.Int)
         {

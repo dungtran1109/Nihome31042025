@@ -8,6 +8,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using NihomeBackend.Constants;
 using NihomeBackend.Data;
 using NihomeBackend.Models;
 using NihomeBackend.Services;
@@ -33,7 +34,7 @@ public sealed class MaterialRequestConcurrencyTests
         {
             await db.Database.EnsureCreatedAsync();
             var (drafts, commander, pm) = await SeedDraftsAsync(db, quantity);
-            var gate = new ConcurrentSubmissions();
+            var gate = new ConcurrentSubmissions(accepted == 2);
             await using var factory = new NihomeWebApplicationFactory();
             await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
@@ -72,14 +73,40 @@ public sealed class MaterialRequestConcurrencyTests
             saved.Count(x => x.Status == MaterialRequestStatus.PendingSiteCheck).Should().Be(accepted);
             saved.Count(x => x.Status == MaterialRequestStatus.Draft).Should().Be(2 - accepted);
 
+            if (accepted == 2)
+            {
+                var lineId = drafts[0].Lines.Single().ProjectBoqLineId;
+                var recipients = await db.Notifications.AsNoTracking()
+                    .Where(x => x.RefEntityType == "ProjectBoqLine" && x.RefEntityId == lineId &&
+                        x.TemplateCode == BoqLimitNotices.OrangeTemplate)
+                    .Select(x => x.UserId).ToListAsync();
+                recipients.Should().BeEquivalentTo([commander, pm, drafts[0].AssignedProcurementUserId]);
+            }
+
             var winner = drafts[Array.IndexOf(results, HttpStatusCode.OK)];
             (await Submit(winner)).Should().Be(HttpStatusCode.OK);
             (await db.MaterialRequestLines.Where(x => x.MaterialRequest.Status == MaterialRequestStatus.PendingSiteCheck)
                 .SumAsync(x => x.RequestedQuantity)).Should().Be(quantity * accepted);
 
-            if (quantity != 6) return;
-            // The loser confirms the split: four go on, two wait.
+            if (accepted == 2) return;
             var loser = drafts[Array.IndexOf(results, HttpStatusCode.BadRequest)];
+            if (quantity == 10)
+            {
+                // The first hold is visible to a reload while its notification is still pending.
+                gate.WaitForBothCommits = true;
+                var first = HoldAsync(client, loser, loser.RowVersion);
+                await gate.FirstCommitted.WaitAsync(TimeSpan.FromSeconds(20));
+                var reloaded = await db.MaterialRequests.AsNoTracking().SingleAsync(x => x.Id == loser.Id);
+                reloaded.RowVersion.Should().NotEqual(loser.RowVersion);
+                await Task.WhenAll(first, HoldAsync(client, loser, reloaded.RowVersion));
+                var recipients = await db.Notifications.AsNoTracking()
+                    .Where(x => x.RefEntityType == EntityTypes.MaterialRequest && x.RefEntityId == loser.Id &&
+                        x.TemplateCode == BoqLimitNotices.RedTemplate)
+                    .Select(x => x.UserId).ToListAsync();
+                recipients.Should().Contain([commander, pm, loser.AssignedProcurementUserId]).And.OnlyHaveUniqueItems();
+                return;
+            }
+            // The loser confirms the split: four go on, two wait.
             using var split = new HttpRequestMessage(HttpMethod.Post,
                 $"/api/operational-projects/{loser.OperationalProjectId}/procurement/material-requests/{loser.Id}/submit");
             split.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
@@ -99,6 +126,20 @@ public sealed class MaterialRequestConcurrencyTests
         {
             await db.Database.EnsureDeletedAsync();
         }
+    }
+
+    private static async Task HoldAsync(HttpClient client, MaterialRequest draft, byte[] version)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"/api/operational-projects/{draft.OperationalProjectId}/procurement/material-requests/{draft.Id}/submit");
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        request.Content = JsonContent.Create(new
+        {
+            rowVersion = Convert.ToBase64String(version),
+            confirmedBoqSplit = new[] { new { boqLineId = draft.Lines.Single().ProjectBoqLineId, sent = 0m } }
+        });
+        using var response = await client.SendAsync(request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
     }
 
     private static async Task<(List<MaterialRequest> Drafts, int Commander, int Pm)> SeedDraftsAsync(
@@ -157,7 +198,7 @@ public sealed class MaterialRequestConcurrencyTests
             SiteRequesterUserId = buyer,
             ResponsibleSiteUserId = commander,
             AssignedProcurementUserId = buyer,
-            RequiredAt = DateTime.UtcNow.AddDays(5),
+            RequiredAt = DateTime.UtcNow.AddDays(14),
             Lines = [new MaterialRequestLine { ProjectBoqLine = line, RequestedQuantity = quantity }]
         }).ToList();
         db.MaterialRequests.AddRange(drafts);
@@ -166,8 +207,24 @@ public sealed class MaterialRequestConcurrencyTests
     }
 
     // Start both reservations before either request can read the available quantity.
-    private sealed class ConcurrentSubmissions : DbTransactionInterceptor
+    private sealed class ConcurrentSubmissions(bool bothFit) : DbTransactionInterceptor
     {
+        private readonly TaskCompletionSource _bothCommitted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _firstCommitted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool WaitForBothCommits { get; set; } = bothFit;
+        public Task FirstCommitted => _firstCommitted.Task;
+        private int _committed;
+
+        // Let both submissions see the full BOQ before either checks for existing notices.
+        public override async Task TransactionCommittedAsync(DbTransaction transaction,
+            TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (!WaitForBothCommits || !BothStarted) return;
+            _firstCommitted.TrySetResult();
+            if (Interlocked.Increment(ref _committed) == 2) _bothCommitted.TrySetResult();
+            await _bothCommitted.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+        }
+
         private readonly TaskCompletionSource _bothStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _started;
         public bool BothStarted => _bothStarted.Task.IsCompletedSuccessfully;
