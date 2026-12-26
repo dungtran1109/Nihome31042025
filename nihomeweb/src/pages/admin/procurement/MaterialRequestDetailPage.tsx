@@ -492,7 +492,11 @@ const MaterialRequestDetailPage = () => {
               </p>
               {currentApprover && (
                 <p className="text-sm [overflow-wrap:anywhere]">
-                  {t("approvalEmail.awaiting", { name: currentApprover })}
+                  {request.status === "PendingSiteCheck"
+                    ? t("construction.resource.next.PendingResourceSiteCheck", {
+                        name: currentApprover,
+                      })
+                    : t("approvalEmail.awaiting", { name: currentApprover })}
                 </p>
               )}
               <LateRequestNote entries={request.approvalHistory} />
