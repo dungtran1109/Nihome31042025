@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, type FormEvent } from "react";
 import { Link, Navigate, useLocation, type Location } from "react-router-dom";
 import { Phone, Lock, ArrowRight } from "lucide-react";
 import { SessionRestore } from "@/components/auth/ProtectedRoute";
@@ -8,11 +8,44 @@ import { useToast } from "@/hooks/use-toast";
 import { useI18n, translateError } from "@/lib/i18n";
 import { isAdminRole } from "@/lib/auth";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { clearError, loginThunk, signedIn } from "@/store/authSlice";
-import type { AuthResponse, TwoFactorChallenge } from "@/services/authApi";
+import { clearError, googleLoginThunk, loginThunk, signedIn } from "@/store/authSlice";
+import { authApi, type AuthResponse, type TwoFactorChallenge } from "@/services/authApi";
+import { canRestoreSession } from "@/lib/session";
 
-const Login = () => {
-  const from = useLocation().state?.from as Location | undefined;
+type GoogleCallback = { code: string | null; state: string | null; error: string | null };
+const returnKey = "nicon_google_return";
+
+function readGoogleCallback(): GoogleCallback | null {
+  const query = new URLSearchParams(window.location.search);
+  if (!query.has("code") && !query.has("error") && !query.has("state")) return null;
+  return { code: query.get("code"), state: query.get("state"), error: query.get("error") };
+}
+
+function readGoogleReturn(): Location | undefined {
+  try {
+    const saved = sessionStorage.getItem(returnKey);
+    if (!saved) return undefined;
+    const candidate = JSON.parse(saved) as Location;
+    if (
+      typeof candidate?.pathname !== "string" ||
+      typeof candidate.search !== "string" ||
+      typeof candidate.hash !== "string"
+    )
+      return undefined;
+    return candidate;
+  } catch {
+    return undefined;
+  }
+}
+
+const Login = ({
+  callback,
+  googleReturn,
+}: {
+  callback?: GoogleCallback;
+  googleReturn?: Location;
+}) => {
+  const from = (useLocation().state?.from as Location | undefined) ?? googleReturn;
   const dispatch = useAppDispatch();
   const { toast } = useToast();
   const { t } = useI18n();
@@ -21,6 +54,10 @@ const Login = () => {
   const [password, setPassword] = useState("");
   const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null);
   const [expired, setExpired] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(!!callback);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const callbackHandled = useRef(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   const returningToPassword = useRef(false);
   const recoveryCodesLeft = useRef<number | null>(null);
@@ -45,6 +82,57 @@ const Login = () => {
   }, [dispatch]);
 
   useEffect(() => {
+    let active = true;
+    void authApi.googleConfig().then(
+      ({ data }) => {
+        if (active) setGoogleEnabled(data.enabled);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!callback || callbackHandled.current) return;
+    callbackHandled.current = true;
+    if (user || !callback.code || !callback.state || callback.error) {
+      if (!user)
+        setGoogleError(
+          callback.error === "access_denied" ? "auth.google.cancelled" : "auth.google.denied",
+        );
+      setGoogleBusy(false);
+      return;
+    }
+    void dispatch(googleLoginThunk(callback.code, callback.state)).then((next) => {
+      if (next) setChallenge(next);
+      setGoogleBusy(false);
+    });
+  }, [callback, dispatch, user]);
+
+  const startGoogle = async () => {
+    if (loading || googleBusy) return;
+    setExpired(false);
+    setGoogleError(null);
+    dispatch(clearError());
+    setGoogleBusy(true);
+    try {
+      const { data } = await authApi.googleStart();
+      try {
+        if (from) sessionStorage.setItem(returnKey, JSON.stringify(from));
+        else sessionStorage.removeItem(returnKey);
+      } catch {
+        // Login works without retaining the return page.
+      }
+      window.location.assign(data.authorizationUrl);
+    } catch {
+      setGoogleError("auth.google.unavailable");
+      setGoogleBusy(false);
+    }
+  };
+
+  useEffect(() => {
     if (!challenge && returningToPassword.current) {
       passwordRef.current?.focus();
       returningToPassword.current = false;
@@ -53,7 +141,8 @@ const Login = () => {
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || googleBusy) return;
+    setGoogleError(null);
     setExpired(false);
     const next = await dispatch(loginThunk({ identifier, password }));
     if (next) {
@@ -154,17 +243,21 @@ const Login = () => {
                       />
                     </div>
                   </div>
-                  {(expired || error) && (
+                  {(expired || error || googleError) && (
                     <p role="alert" className="text-sm text-destructive">
-                      {expired ? t("auth.twoFactor.err.expired") : translateError(t, error ?? "")}
+                      {expired
+                        ? t("auth.signIn.expired")
+                        : googleError
+                          ? t(googleError)
+                          : translateError(t, error ?? "")}
                     </p>
                   )}
                   <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || googleBusy}
                     className="btn-pill btn-gradient text-white w-full py-3.5 text-sm uppercase tracking-wider focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
                   >
-                    {loading ? (
+                    {loading || googleBusy ? (
                       t("auth.processing")
                     ) : (
                       <>
@@ -173,6 +266,17 @@ const Login = () => {
                     )}
                   </button>
                 </form>
+
+                {googleEnabled && (
+                  <button
+                    type="button"
+                    onClick={startGoogle}
+                    disabled={loading || googleBusy}
+                    className="btn-pill border border-border w-full mt-3 py-3.5 text-sm font-medium hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
+                  >
+                    {t("auth.google.button")}
+                  </button>
+                )}
 
                 <div className="text-center mt-4">
                   <Link
@@ -192,6 +296,38 @@ const Login = () => {
 };
 
 export default function LoginPage() {
+  const { user, accessToken } = useAppSelector((s) => s.auth);
+  const [callback] = useState(readGoogleCallback);
+  const [googleReturn] = useState(() => (callback ? readGoogleReturn() : undefined));
+  const [existingSession] = useState(() => Boolean(user || accessToken || canRestoreSession()));
+  useLayoutEffect(() => {
+    if (!callback) return;
+    // Remove the one-time authorization code before rendering the rest of the page.
+    const url = new URL(window.location.href);
+    for (const key of [
+      "code",
+      "state",
+      "error",
+      "error_description",
+      "error_uri",
+      "scope",
+      "authuser",
+      "prompt",
+      "hd",
+      "iss",
+    ]) {
+      url.searchParams.delete(key);
+    }
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    try {
+      sessionStorage.removeItem(returnKey);
+    } catch {
+      // Storage may be unavailable.
+    }
+  }, [callback]);
+  // Never replace a session that another tab restored during the provider redirect.
+  if (callback && !existingSession)
+    return <Login callback={callback} googleReturn={googleReturn} />;
   return (
     <SessionRestore>
       <Login />

@@ -20,7 +20,7 @@ Xác thực và phiên, vai trò và phân quyền, nhóm phòng ban, luồng du
 | Xác thực hai lớp, công tắc từng tài khoản và đặt lại | Implemented | FR-030 đến FR-036 |
 | Duy trì phiên trên trình duyệt | Implemented | FR-038 đến FR-040, [issue #805](https://github.com/daonguyen1610/Nihome31042025/issues/805) |
 | Giới hạn email theo tên miền công ty | Implemented | FR-037 |
-| Đăng nhập Google Workspace | Target | Chờ OAuth client của NICON (issue #745) |
+| Đăng nhập Google Workspace | Target | [#804](https://github.com/daonguyen1610/Nihome31042025/issues/804): chờ OAuth client thử, QA staging và nghiệm thu |
 | Vai trò hệ thống, 17 mã vai trò nghiệp vụ, `DEPT_HEAD` theo phòng | Partial | Khớp 16 vai trò PRD v2 mục 4; vai trò `USER` chưa bỏ |
 | Quản lý vai trò, ma trận quyền, xuất Excel | Implemented | |
 | Nhóm phòng ban (6 nhóm có sẵn) | Implemented | Cung ứng là nhóm riêng, Pháp lý thuộc nhóm Thi công (câu 5) |
@@ -110,6 +110,22 @@ flowchart TD
   H -->|"Từ chối"| J["Xóa phiên và nhớ trang cần mở"] --> C
   H -->|"Lỗi mạng hoặc 5xx"| K["Giữ phiên để thử lại"]
   D -->|"Lỗi mạng hoặc 5xx"| K
+```
+
+### Đăng nhập Google Workspace (Target, #804)
+
+```mermaid
+flowchart TD
+  A["Chọn đăng nhập Google khi có cấu hình"] --> B["Google xác minh tài khoản"]
+  B --> C{"Mã hợp lệ và email thuộc tên miền công ty?"}
+  C -->|"Không hoặc hủy"| D["Báo lỗi, vẫn dùng được mật khẩu"]
+  C -->|"Có"| E{"Có tài khoản đang hoạt động với email này?"}
+  E -->|"Không"| D
+  E -->|"Có"| F{"Tài khoản cần xác thực hai lớp?"}
+  F -->|"Có"| G["Kiểm tra email hiện tại, tên miền và mã xác thực"]
+  G -->|"Hợp lệ"| H["Cấp phiên đăng nhập"]
+  G -->|"Từ chối"| D
+  F -->|"Không"| H
 ```
 
 ### Công tắc và đặt lại xác thực hai lớp
@@ -588,7 +604,7 @@ QT-11 và ma trận duyệt trong Bộ quy trình ngày 19/11/2026 (dòng 300 đ
 
 Nguồn: `Gop_y_lap_trinh_v2` giai đoạn 1 trong `docs/Nicon/MoMs/2026-11-19/`.
 
-- **Target**: Đăng nhập bằng tài khoản Google Workspace công ty (N-04, giai đoạn 2 của [issue #745](https://github.com/daonguyen1610/Nihome31042025/issues/745)). Dùng tên miền `nicon.vn`. OAuth client do đội dự án tự tạo ([#804](https://github.com/daonguyen1610/Nihome31042025/issues/804)); tài khoản NICON cấp chỉ dùng khi đã chốt toàn bộ. Xác thực hai lớp ở FR-030 đến FR-036 và giới hạn tên miền ở FR-037.
+- **Target**: Đăng nhập bằng tài khoản Google Workspace công ty (N-04, giai đoạn 2 của [issue #745](https://github.com/daonguyen1610/Nihome31042025/issues/745)). Tên miền mặc định `nicon.vn`, theo cài đặt FR-037. Máy chủ chỉ chấp nhận email đã được Google xác minh, thuộc đúng tên miền Workspace, trùng email của tài khoản đang hoạt động. Không tự tạo tài khoản; luôn áp dụng FR-030 đến FR-037. Nếu email hoặc tên miền thay đổi giữa hai bước thì từ chối xác thực Google. OAuth client do đội dự án tự tạo ([#804](https://github.com/daonguyen1610/Nihome31042025/issues/804)); tài khoản NICON cấp chỉ dùng khi đã chốt toàn bộ. Nghiệm thu trên staging với tài khoản thử của đội, kiểm đúng và sai tên miền, hủy, tài khoản lạ hoặc khóa và đăng nhập mật khẩu. PO nghiệm thu trước khi chuyển trạng thái.
 - **Implemented**: N-02 theo [issue #736](https://github.com/daonguyen1610/Nihome31042025/issues/736), quyết định ngày 21/12/2026. Không người dùng nào được xóa nhật ký thủ công, kể cả quản trị. Chặn cả xóa một dòng lẫn xóa theo bộ lọc. Tác vụ tự động tiếp tục dọn nhật ký theo `AuditLogRetentionMinutes` hiện hành (mặc định 43.200 phút, 0 là không tự xóa). Giữ quyền xem và quyền đặt thời hạn như cũ.
 - **Target**: Danh mục 35 biểu mẫu có mã, phiên bản, ngày hiệu lực, xuất PDF hoặc Word có mã biểu mẫu và mã PJ ở chân trang (M-14, M-15).
 - **Target**: Người dùng nghiệp vụ không thấy menu website; dashboard điều hành tách khỏi số liệu website (N-13).

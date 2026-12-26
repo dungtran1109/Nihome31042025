@@ -290,6 +290,24 @@ Key cấu hình: `ConnectionStrings:DefaultConnection`.
 - Mã truy cập và mã làm mới phải mang dấu phiên khớp `users.SecurityStamp`. Nếu tài khoản bắt buộc, máy chủ còn kiểm tra đã cài và phiên đã qua bước nhập mã. Mã truy cập có claim `amr=mfa`, mã làm mới lưu `SecondFactorPassed` và giữ cờ này khi gia hạn. Phiên chỉ dùng mật khẩu bị từ chối ở yêu cầu kế tiếp sau khi tài khoản được bật công tắc hoặc nhận quyền bắt buộc.
 - DataProtection mã hóa khóa ứng dụng và `PasswordHasher` băm mã khôi phục. Nếu lưu khóa DataProtection trong database, bản sao database chứa cả khóa lẫn dữ liệu mã hóa. Muốn lưu khóa ở thư mục riêng, đặt `DataProtection:KeysPath` trước lần cài đầu tiên. Mất khóa thì người dùng đăng nhập bằng mã khôi phục hoặc nhờ người có quyền đặt lại.
 
+**Đăng nhập Google Workspace (#804, chưa nghiệm thu).** Đội dự án tạo OAuth client
+loại Web application riêng cho đăng nhập (không dùng client của Drive).
+Đặt `GoogleWorkspace__ClientId`, `GoogleWorkspace__ClientSecret` và
+`GoogleWorkspace__RedirectUri` trong cấu hình bí mật của môi trường chạy.
+Đăng ký chính xác URL `https://<host>/login` với Google; HTTP chỉ dùng cho
+loopback khi thử tại máy. Thiếu cấu hình thì không hiện nút Google; mật khẩu
+vẫn hoạt động. Không ghi secret trong repository hoặc nhật ký.
+
+Máy chủ dùng mã ủy quyền với PKCE, state, nonce và cookie tương quan hạn 10
+phút. Chỉ cấp phiên khi Google xác minh email và tên miền Workspace khớp
+cài đặt công ty, email khớp tài khoản đang hoạt động, và người dùng hoàn tất
+xác thực hai lớp nếu được yêu cầu. Không tự tạo hoặc sửa tài khoản.
+Quản trị viên phải quản lý vòng đời email công ty, khóa tài khoản ứng dụng
+khi nhân viên nghỉ. Cấu hình proxy/IIS không ghi query OAuth của `/login`
+vào nhật ký. Thử với OAuth client và tài khoản phát triển; không dùng tài
+khoản NICON cấp trước khi có xác nhận. Trạng thái spec vẫn Target đến khi
+QA staging và PO nghiệm thu.
+
 **Trước khi triển khai lần đầu.**
 
 1. Chốt nơi lưu khóa DataProtection và sao lưu nó.
