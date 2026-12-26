@@ -13,6 +13,9 @@ type TranslationMap = Record<string, string>;
 const backendErrorMap: Record<string, string> = {
   "Use a company email address. Ask a user manager to update the account.":
     "adminSettings.emailDomain.notAllowed",
+  "Google Workspace sign-in failed. Use your approved company account or sign in with your password.":
+    "auth.google.denied",
+  "Google Workspace sign-in is unavailable. Sign in with your password.": "auth.google.unavailable",
   "Invalid credentials.": "auth.err.invalidCredentials",
   "Enter a valid phone number (example: 0987654321) or email (example: user@example.com).":
     "auth.err.invalidLoginIdentifier",

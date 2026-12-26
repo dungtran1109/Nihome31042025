@@ -91,6 +91,20 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// The SPA fallback temporarily rewrites /login to /index.html. Set these
+// headers against the original path before the rewrite or static-file handling.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.Equals("/login", StringComparison.OrdinalIgnoreCase))
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            return Task.CompletedTask;
+        });
+    await next();
+});
+
 app.UseDefaultFiles();
 app.Use(async (context, next) =>
 {

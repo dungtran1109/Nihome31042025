@@ -103,6 +103,62 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = "Invalid credentials." });
         }
 
+        return await FinishSignInAsync(user, request.Identifier, null, ct);
+    }
+
+    [HttpGet("google/config")]
+    public IActionResult GoogleConfig([FromServices] GoogleWorkspaceSignIn google)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { enabled = google.Enabled });
+    }
+
+    [HttpPost("google/start")]
+    public async Task<IActionResult> GoogleStart([FromServices] GoogleWorkspaceSignIn google, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var url = await google.StartAsync(HttpContext, ct);
+        return url == null ? GoogleUnavailable() : Ok(new { authorizationUrl = url });
+    }
+
+    [HttpPost("google/complete")]
+    public async Task<IActionResult> GoogleComplete(GoogleWorkspaceLoginRequest request,
+        [FromServices] GoogleWorkspaceSignIn google, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!google.Enabled) return GoogleUnavailable();
+        var user = await google.ResolveUserAsync(HttpContext, request.Code, request.State, ct);
+        if (user == null)
+        {
+            _audit.Log(new AuditEvent
+            {
+                Action = "auth.login",
+                ResourceType = "User",
+                Message = "Google Workspace sign-in denied",
+                Status = AuditStatus.Denied,
+                FailureReason = "google_sign_in_denied",
+            });
+            return Unauthorized(new { message = "Google Workspace sign-in failed. Use your approved company account or sign in with your password." });
+        }
+
+        var address = HttpContext.Connection.RemoteIpAddress;
+        using var turn = await _loginThrottle.WaitForTurnAsync(user.Id, address, ct);
+        if (_loginThrottle.IsBlocked(user.Id, address))
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { message = "Too many failed logins. Please try again later." });
+
+        var verifiedEmail = user.Email;
+        await _db.Entry(user).ReloadAsync(ct);
+        if (_db.Entry(user).State == EntityState.Detached)
+            return Unauthorized(new { message = "Invalid credentials." });
+        return await FinishSignInAsync(user, user.PhoneNumber, verifiedEmail, ct);
+    }
+
+    private ObjectResult GoogleUnavailable() => StatusCode(StatusCodes.Status503ServiceUnavailable,
+        new { message = "Google Workspace sign-in is unavailable. Sign in with your password." });
+
+    private async Task<IActionResult> FinishSignInAsync(ApplicationUser user, string identifier, string? googleEmail, CancellationToken ct)
+    {
         if (!user.IsActive)
         {
             _audit.Log(new AuditEvent
@@ -117,7 +173,9 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = "Account is inactive." });
         }
 
-        if (!await _companyEmail.AllowsAsync(user.Email, ct))
+        if (!await _companyEmail.AllowsAsync(user.Email, ct) ||
+            (googleEmail != null && (googleEmail != user.Email ||
+                !CompanyEmailRule.Matches(googleEmail, (await _companyEmail.GetAsync(ct)).Domain))))
         {
             _audit.Log(new AuditEvent
             {
@@ -131,10 +189,10 @@ public class AuthController : ControllerBase
             return DomainNotAllowed();
         }
 
-        var challenge = await _twoFactor.StartAsync(user, ct);
+        var challenge = await _twoFactor.StartAsync(user, ct, googleEmail);
         if (challenge != null) return Ok(challenge);
 
-        _logger.LogInformation("Login successful for {Identifier}", request.Identifier);
+        _logger.LogInformation("Login successful for {Identifier}", identifier);
         AuditLogin(user);
         return Ok(await BuildAuthResponseAsync(user, secondFactorPassed: false));
     }

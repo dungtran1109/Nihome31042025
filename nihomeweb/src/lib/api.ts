@@ -66,7 +66,11 @@ api.interceptors.request.use(async (config: TrackedConfig) => {
   }
   if (tokens) {
     config.headers.set("Authorization", `Bearer ${tokens.accessToken}`);
-    if (!/(?:^|\/)auth\/(login|two-factor|refresh|logout|forgot)(?:[/?]|$)/i.test(config.url ?? ""))
+    if (
+      !/(?:^|\/)auth\/(login|two-factor|refresh|logout|forgot|google)(?:[/?]|$)/i.test(
+        config.url ?? "",
+      )
+    )
       sentSessions.set(config, tokens);
   } else {
     config.headers.delete("Authorization");

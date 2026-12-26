@@ -83,6 +83,11 @@ public static class ServiceCollectionExtensions
         services.AddNiconDataProtection(configuration);
         services.AddHttpClient(nameof(GoogleDriveOAuthService), client =>
             client.Timeout = TimeSpan.FromSeconds(30));
+        services.Configure<GoogleWorkspaceOptions>(configuration.GetSection("GoogleWorkspace"));
+        services.AddHttpClient<IGoogleWorkspaceIdentityProvider, GoogleWorkspaceIdentityProvider>(client =>
+            client.Timeout = TimeSpan.FromSeconds(15))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<GoogleWorkspaceSignIn>();
 
         var jwtSection = configuration.GetSection("Jwt");
         var activeKeyId = jwtSection["ActiveKeyId"];

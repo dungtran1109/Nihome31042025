@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from "@reduxjs/toolkit";
-import { authApi, type AuthResponse } from "@/services/authApi";
+import { authApi, type AuthResponse, type TwoFactorChallenge } from "@/services/authApi";
 import {
   clearTokens,
   loadTokens,
@@ -74,13 +74,13 @@ function extractError(err: unknown): string {
 
 // --- Thunks ---
 
-export const loginThunk =
-  ({ identifier, password }: { identifier: string; password: string }) =>
+const signIn =
+  (send: () => Promise<{ data: AuthResponse | TwoFactorChallenge }>) =>
   async (dispatch: AppDispatch) => {
     const { loginStarted, loginChallenged, loginFailed } = authSlice.actions;
     dispatch(loginStarted());
     try {
-      const { data } = await authApi.login(identifier, password);
+      const { data } = await send();
       if ("twoFactor" in data) {
         clearTokens();
         dispatch(loginChallenged());
@@ -91,6 +91,12 @@ export const loginThunk =
       dispatch(loginFailed(extractError(err)));
     }
   };
+
+export const loginThunk = ({ identifier, password }: { identifier: string; password: string }) =>
+  signIn(() => authApi.login(identifier, password));
+
+export const googleLoginThunk = (code: string, state: string) =>
+  signIn(() => authApi.googleComplete(code, state));
 
 export const signedIn = (auth: AuthResponse) => (dispatch: AppDispatch) => {
   const { accessToken } = auth;

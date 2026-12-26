@@ -49,6 +49,17 @@ export const authApi = {
       password,
     }),
 
+  googleConfig: () => api.get<{ enabled: boolean }>("/auth/google/config"),
+
+  googleStart: () => api.post<{ authorizationUrl: string }>("/auth/google/start"),
+
+  googleComplete: (code: string, state: string) =>
+    api.post<AuthResponse | TwoFactorChallenge>(
+      "/auth/google/complete",
+      { code, state },
+      { timeout: 35_000 },
+    ),
+
   twoFactor: (challenge: string, code: string) =>
     api.post<AuthResponse>("/auth/two-factor", { challenge, code }),
 

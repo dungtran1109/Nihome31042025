@@ -1,4 +1,6 @@
 using AutoMapper;
+using Google.Apis.Auth;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -485,6 +487,86 @@ public class AuthControllerTests : IDisposable
         });
 
         Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GoogleComplete_ExistingUserFollowsNormalMfa(bool requireMfa)
+    {
+        var user = await SeedUser(email: "staff@nicon.vn");
+        user.TwoFactorRequiredByAdmin = requireMfa;
+        await _db.SaveChangesAsync();
+        var (service, request) = await StartGoogle(user.Email);
+
+        var result = Assert.IsType<OkObjectResult>(await _sut.GoogleComplete(request, service, default));
+        if (requireMfa)
+        {
+            var challenge = Assert.IsType<TwoFactorChallengeResponse>(result.Value);
+            Assert.Equal("setup", challenge.TwoFactor);
+            Assert.Empty(_db.RefreshTokens);
+
+            // Changing the configured domain mid-MFA cannot grant access even when
+            // password login is not restricted.
+            _db.SiteSettings.Add(new SiteSettings
+            {
+                CompanyEmailDomain = "other.test",
+                RestrictToCompanyEmailDomain = false,
+            });
+            await _db.SaveChangesAsync();
+            var denied = Assert.IsType<ObjectResult>(await _sut.TwoFactor(new TwoFactorRequest
+            {
+                Challenge = challenge.Challenge,
+                Code = "000000",
+            }, default));
+            Assert.Equal(403, denied.StatusCode);
+            Assert.Empty(_db.RefreshTokens);
+        }
+        else
+        {
+            var response = Assert.IsType<AuthResponse>(result.Value);
+            Assert.Equal(user.Id, response.UserId);
+            Assert.Single(_db.RefreshTokens);
+        }
+    }
+
+    [Theory]
+    [InlineData("unknown@nicon.vn", true)]
+    [InlineData("staff@nicon.vn", false)]
+    public async Task GoogleComplete_UnknownOrInactive_CreatesNoAccountOrSession(string email, bool active)
+    {
+        await SeedUser(isActive: active, email: "staff@nicon.vn");
+        var (service, request) = await StartGoogle(email);
+        Assert.IsType<UnauthorizedObjectResult>(await _sut.GoogleComplete(request, service, default));
+        Assert.Single(_db.Users);
+        Assert.Empty(_db.RefreshTokens);
+    }
+
+    private async Task<(GoogleWorkspaceSignIn Service, GoogleWorkspaceLoginRequest Request)> StartGoogle(string email)
+    {
+        var provider = new Mock<IGoogleWorkspaceIdentityProvider>();
+        var service = new GoogleWorkspaceSignIn(Options.Create(new GoogleWorkspaceOptions
+        {
+            ClientId = "test-client",
+            ClientSecret = "test-secret",
+            RedirectUri = "http://localhost:5043/login",
+        }), new EphemeralDataProtectionProvider(), provider.Object, _db,
+            new CompanyEmailRule(_db, new PermissionService(_db), new NoOpAuditLogger()));
+        var start = new DefaultHttpContext();
+        var url = Assert.IsType<string>(await service.StartAsync(start, default));
+        var query = QueryHelpers.ParseQuery(new Uri(url).Query);
+        provider.Setup(p => p.ExchangeAsync("code", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GoogleJsonWebSignature.Payload
+            {
+                Subject = "test-user",
+                Email = email,
+                EmailVerified = true,
+                HostedDomain = "nicon.vn",
+                Nonce = query["nonce"].ToString(),
+            });
+        _sut.ControllerContext.HttpContext.Request.Headers.Cookie =
+            Assert.Single(start.Response.Headers.SetCookie)!.Split(';')[0];
+        return (service, new GoogleWorkspaceLoginRequest { Code = "code", State = query["state"].ToString() });
     }
 
     // --- Helpers ---

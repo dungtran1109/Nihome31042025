@@ -38,7 +38,7 @@ public sealed class TwoFactorService(
     private readonly ITimeLimitedDataProtector _challenges =
         protection.CreateProtector("TwoFactor.Challenge.v1").ToTimeLimitedDataProtector();
 
-    private sealed record Challenge(int UserId, string? Secret, string Account);
+    private sealed record Challenge(int UserId, string? Secret, string Account, string? GoogleEmail = null);
 
     private static string Account(ApplicationUser user) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(user.PasswordHash + user.SecurityStamp)));
@@ -56,12 +56,12 @@ public sealed class TwoFactorService(
         await companyEmail.AllowsAsync(email, ct) &&
         ((enrolled && secondFactorPassed) || !await IsRequiredAsync(userId, requiredByAdmin, ct));
 
-    public async Task<TwoFactorChallengeResponse?> StartAsync(ApplicationUser user, CancellationToken ct)
+    public async Task<TwoFactorChallengeResponse?> StartAsync(ApplicationUser user, CancellationToken ct, string? googleEmail = null)
     {
         if (!await IsRequiredAsync(user.Id, user.TwoFactorRequiredByAdmin, ct)) return null;
 
         var key = user.TotpSecret != null ? null : RandomNumberGenerator.GetBytes(20);
-        var payload = new Challenge(user.Id, key == null ? null : Convert.ToBase64String(key), Account(user));
+        var payload = new Challenge(user.Id, key == null ? null : Convert.ToBase64String(key), Account(user), googleEmail);
         var challenge = _challenges.Protect(JsonSerializer.Serialize(payload), TimeSpan.FromMinutes(10));
         if (key == null) return new("verify", challenge);
 
@@ -90,7 +90,10 @@ public sealed class TwoFactorService(
         var user = await db.Users.SingleOrDefaultAsync(u => u.Id == payload.UserId, ct);
         if (user == null || !user.IsActive || payload.Account != Account(user))
             return new(TwoFactorOutcome.Expired);
-        if (!await companyEmail.AllowsAsync(user.Email, ct))
+        if (!await companyEmail.AllowsAsync(user.Email, ct) ||
+            (payload.GoogleEmail != null &&
+                (payload.GoogleEmail != user.Email ||
+                 !CompanyEmailRule.Matches(user.Email, (await companyEmail.GetAsync(ct)).Domain))))
             return new(TwoFactorOutcome.DomainNotAllowed);
         if ((payload.Secret == null) != (user.TotpSecret != null) ||
             !await IsRequiredAsync(user.Id, user.TwoFactorRequiredByAdmin, ct))

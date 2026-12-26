@@ -1,0 +1,7 @@
+[
+  {"key":"auth.google.button","category":"auth","vi":"Đăng nhập bằng Google Workspace","en":"Sign in with Google Workspace","zh":"使用 Google Workspace 登录","ja":"Google Workspace でログイン"},
+  {"key":"auth.google.cancelled","category":"auth","vi":"Bạn đã hủy đăng nhập Google. Thử lại hoặc đăng nhập bằng mật khẩu.","en":"Google sign-in was cancelled. Try again or sign in with your password.","zh":"Google 登录已取消。请重试或使用密码登录。","ja":"Google ログインをキャンセルしました。再試行するか、パスワードでログインしてください。"},
+  {"key":"auth.google.denied","category":"auth","vi":"Không thể đăng nhập Google Workspace. Dùng tài khoản công ty đã được cấp quyền hoặc đăng nhập bằng mật khẩu.","en":"Google Workspace sign-in failed. Use your approved company account or sign in with your password.","zh":"Google Workspace 登录失败。请使用已获授权的公司账号或使用密码登录。","ja":"Google Workspace でログインできませんでした。許可された会社アカウントを使用するか、パスワードでログインしてください。"},
+  {"key":"auth.google.unavailable","category":"auth","vi":"Chưa thể đăng nhập Google Workspace. Hãy đăng nhập bằng mật khẩu.","en":"Google Workspace sign-in is unavailable. Sign in with your password.","zh":"Google Workspace 登录暂不可用。请使用密码登录。","ja":"Google Workspace ログインは利用できません。パスワードでログインしてください。"},
+  {"key":"auth.signIn.expired","category":"auth","vi":"Bước xác thực đã hết hạn. Hãy đăng nhập lại.","en":"This sign-in step has expired. Sign in again.","zh":"验证步骤已过期。请重新登录。","ja":"認証手順の有効期限が切れました。再度ログインしてください。"}
+]
