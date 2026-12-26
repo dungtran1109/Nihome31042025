@@ -87,8 +87,11 @@ public class GoogleWorkspaceSignInTests : IDisposable
     {
         var staff = new ApplicationUser
         {
-            Email = "staff@nicon.vn", PhoneNumber = "0123456789",
-            FullName = "Staff", PasswordHash = "unused", IsActive = active,
+            Email = "staff@nicon.vn",
+            PhoneNumber = "0123456789",
+            FullName = "Staff",
+            PasswordHash = "unused",
+            IsActive = active,
         };
         _db.Users.Add(staff);
         await _db.SaveChangesAsync();

@@ -114,8 +114,12 @@ public sealed class GoogleWorkspaceControllerTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var user = new ApplicationUser
         {
-            PhoneNumber = "0987654123", Email = "workspace-test@nicon.vn", FullName = "Workspace test",
-            PasswordHash = "unused", IsActive = true, TwoFactorRequiredByAdmin = true,
+            PhoneNumber = "0987654123",
+            Email = "workspace-test@nicon.vn",
+            FullName = "Workspace test",
+            PasswordHash = "unused",
+            IsActive = true,
+            TwoFactorRequiredByAdmin = true,
         };
         db.Users.Add(user);
         db.SaveChanges();
